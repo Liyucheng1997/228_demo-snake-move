@@ -11,3 +11,4 @@ node_modules/
 
 # local dev tooling
 .claude/
+__pycache__/

@@ -176,61 +176,15 @@ function barkTexture(base = [92, 70, 50]) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-function rockTexture(base) {
-  const c = mkCanvas(512, 512), g = c.getContext('2d'), img = g.createImageData(512, 512);
-  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
-    const f = fbmP(x / 64, y / 64, 8, 5, 2), sp = vnoiseP(x / 6, y / 6, 85, 7);
-    let cc = mulC(base, 0.7 + f * 0.6);
-    if (sp > 0.8) cc = mulC(cc, 0.7);
-    if (fbmP(x / 40, y / 40, 12.8, 3, 11) > 0.66) cc = mixC(cc, [150, 150, 110], 0.5);
-    const k = (y * 512 + x) * 4; img.data[k] = cc[0]; img.data[k + 1] = cc[1]; img.data[k + 2] = cc[2]; img.data[k + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-
-function makeRockGeo(seed, flat = 0.65) {
-  const g = new THREE.IcosahedronGeometry(1, 4);
+function makeRockGeo(seed, flat = 0.65, detail = 24) {
+  let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = ADDONS.BufferGeometryUtils.mergeVertices(g, 1e-4);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const d = 1 + 0.28 * (vnoise(x * 1.3 + seed, y * 1.3 + z, seed) + vnoise(z * 1.3, x * 1.3 + seed * 0.3, seed + 1) - 1)
-      + 0.07 * (vnoise(x * 5 + z * 2, y * 5, seed + 2) - 0.5);
+      + 0.10 * (vnoise(x * 3.7 + z * 2, y * 3.7, seed + 2) - 0.5) + 0.05 * (vnoise(x * 9 + z * 5, y * 9 - z * 4, seed + 4) - 0.5);
     p.setXYZ(i, x * d, y * d * flat, z * d);
   }
-  g.computeVertexNormals();
-  return g;
-}
-
-// 蕨类：程序化羽状复叶
-function fernGeometry(count, area, avoidR, rnd) {
-  const pos = [], col = [];
-  const green = [[46, 92, 30], [70, 120, 40], [96, 140, 52]];
-  for (let c = 0; c < count; c++) {
-    let cx, cz; do { cx = (rnd() - 0.5) * area; cz = (rnd() - 0.5) * area; } while (Math.hypot(cx, cz) < avoidR);
-    const fronds = 6 + (rnd() * 4 | 0), scale = 0.8 + rnd() * 0.9;
-    for (let f = 0; f < fronds; f++) {
-      const ang = f / fronds * TAU + rnd() * 0.4, lean = 0.5 + rnd() * 0.5, L = (1.4 + rnd() * 0.8) * scale;
-      const dir = new V3(Math.sin(ang), 0, Math.cos(ang));
-      const side = new V3(dir.z, 0, -dir.x);
-      const gc = green[(rnd() * 3) | 0];
-      const pt = s => new V3(cx, 0, cz).addScaledVector(dir, s * L * Math.cos(lean * s)).add(new V3(0, L * (Math.sin(lean * 1.4) * s - 0.55 * s * s), 0));
-      const P = 16;
-      for (let i = 1; i < P; i++) {
-        const s = i / P, p0 = pt(s), p1 = pt(s + 0.05);
-        const ll = L * 0.22 * Math.sin(Math.PI * Math.min(1, s * 1.2)) * (1 - s * 0.3);
-        for (const sd of [1, -1]) {
-          const tip = p0.clone().addScaledVector(side, sd * ll).addScaledVector(dir, ll * 0.3); tip.y -= ll * 0.25;
-          pos.push(p0.x, p0.y, p0.z, tip.x, tip.y, tip.z, p1.x, p1.y, p1.z);
-          const k = 0.7 + s * 0.4;
-          for (let v = 0; v < 3; v++) col.push(...mulC(gc, k * (v === 1 ? 1.15 : 1)).map(x => (x / 255) ** 2.2));
-        }
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   return g;
 }
@@ -278,11 +232,11 @@ class World {
   _lights() {
     const s = this.scene;
     this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a4030, 0.9); s.add(this.hemi);
-    const sun = this.sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+    const sun = this.sun = new THREE.DirectionalLight(0xfff1d6, 3);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-    sun.shadow.camera.near = 1; sun.shadow.camera.far = 120;
+    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.bias = -0.00012; sun.shadow.normalBias = 0.012;
+    sun.shadow.camera.near = 10; sun.shadow.camera.far = 110;
     s.add(sun, sun.target);
     this.fill = new THREE.DirectionalLight(0x9ab8ff, 0.4); s.add(this.fill);
     this.setShadowSize(14);
@@ -294,19 +248,13 @@ class World {
       top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, bottom: { value: new THREE.Color() },
       sunDir: { value: this.sunDir }, sunCol: { value: new THREE.Color(1, 0.95, 0.85) }, sunAmt: { value: 1 },
     };
+    Object.assign(this.skyU, { uKind: { value: 0 }, uCloud: { value: 0 }, uEnv: { value: 0 } });
     const m = new THREE.ShaderMaterial({
       uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position=p.xyww; }`,
-      fragmentShader: `uniform vec3 top,horizon,bottom,sunDir,sunCol; uniform float sunAmt; varying vec3 vD;
-        void main(){ vec3 d=normalize(vD); float h=d.y;
-          vec3 c = h>0.0 ? mix(horizon, top, pow(h,0.55)) : mix(horizon, bottom, pow(-h,0.35));
-          float s=max(dot(d,normalize(sunDir)),0.0);
-          c += sunCol*(pow(s,900.0)*6.0 + pow(s,12.0)*0.18)*sunAmt;
-          gl_FragColor=vec4(c,1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
+      fragmentShader: SKY_FS,
     });
+    this.envScene = new THREE.Scene(); this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 32), new THREE.ShaderMaterial({ uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`, fragmentShader: SKY_FS })));
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), m);
     this.sky.renderOrder = -10;
     this.scene.add(this.sky);
@@ -331,12 +279,18 @@ class World {
     this.scene.add(this.leafIM);
   }
 
+  /** 用当前天空重新生成环境反射：鳞片与眼睛映出的就是所处的环境 */
+  bakeEnv() {
+    const u = this.skyU; u.uEnv.value = 1; const rt = App.pmrem.fromScene(this.envScene, 0.02, 0.1, 100); u.uEnv.value = 0;
+    this.envRT?.dispose(); this.envRT = rt; this.scene.environment = rt.texture;
+  }
+
   heightAt(x, z) { return this.cur ? this.cur.heightAt(x, z) : 0; }
 
   // ============================================================ 栖息地
   getHab(id) {
     if (!this.habs[id]) {
-      const b = { forest: () => this._forest(), desert: () => this._desert(), bamboo: () => this._bamboo(), ocean: () => this._ocean() }[id];
+      const b = { forest: () => this._forest(), desert: () => this._desert(), bamboo: () => this._bamboo(), ocean: () => this._ocean(), studio: () => this._studio() }[id];
       this.habs[id] = b();
       this.habs[id].group.visible = false;
       this.scene.add(this.habs[id].group);
@@ -354,14 +308,14 @@ class World {
     this.applyLighting();
   }
 
-  _terrain(hf, tex, rep, size = 170, seg = 200, color = 0xffffff) {
+  _terrain(hf, kind, size = 170, seg = 260) {
     const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, hf(p.getX(i), p.getZ(i)));
+    for (let i = 0; i < p.count; i++) { // 网格向中心加密
+      const w = v => Math.sign(v) * Math.pow(Math.abs(v) / (size / 2), 1.5) * size / 2, x = w(p.getX(i)), z = w(p.getZ(i)); p.setXYZ(i, x, hf(x, z), z);
+    }
     g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ map: repTex(tex.map, rep), normalMap: repTex(tex.normal, rep, false), roughness: 0.95, color });
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
-    m.userData.temp = 0.18;
+    const m = new THREE.Mesh(g, groundMat(kind)); m.receiveShadow = true; m.userData.temp = 0.18;
     return m;
   }
 
@@ -374,7 +328,7 @@ class World {
   }
 
   _rock(parent, x, z, sx, sy, sz, tex, seed, hf, sink = 0.3) {
-    const m = new THREE.Mesh(makeRockGeo(seed), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92 }));
+    const m = new THREE.Mesh(makeRockGeo(seed), tex);
     m.scale.set(sx, sy, sz); m.position.set(x, hf(x, z) - sy * sink, z); m.rotation.y = seed;
     m.castShadow = m.receiveShadow = true; m.userData.temp = 0.25;
     parent.add(m); return m;
@@ -385,36 +339,33 @@ class World {
     const baskRock = { x: 9, z: -7, sx: 4.2, sz: 3.2, h: 0.9, flat: 0.55 };
     const bump = this._bumps([baskRock]);
     const hf = (x, z) => { const r = Math.hypot(x, z); return (fbm(x * 0.035, z * 0.035, 3, 1) - 0.5) * 3.2 * smoothstep(14, 34, r) + (fbm(x * 0.12, z * 0.12, 2, 2) - 0.5) * 0.4 + bump(x, z); };
-    g.add(this._terrain(hf, groundTextures('forest'), 17));
-    const rt = rockTexture([118, 112, 100]);
+    g.add(this._terrain(hf, 'forest'));
+    const rt = rockMat('gray');
     const br = this._rock(g, baskRock.x, baskRock.z, baskRock.sx * 1.02, 1.3, baskRock.sz * 1.02, rt, 3.3, (x, z) => hf(x, z) - baskRock.h, 0.3);
     br.userData.temp = 0.55;
-    const obstacles = [];
+    const obstacles = [], occluders = [];
     for (let i = 0; i < 16; i++) {
       const a = rnd() * TAU, r = 16 + rnd() * 30, x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.8 + rnd() * 2.2;
       this._rock(g, x, z, s * 1.3, s, s, rt, i * 1.7, hf); obstacles.push({ x, z, r: s * 1.3 });
     }
-    const bark = barkTexture();
-    const logMat = new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95 });
     for (const [x, z, a, l, r] of [[-12, 8, 0.6, 9, 0.7], [15, 12, -0.3, 7, 0.55], [-6, -17, 1.4, 10, 0.8]]) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.1, l, 18), logMat);
+      const lg = new THREE.CylinderGeometry(r, r * 1.12, l, 40, 40); const p = lg.attributes.position;
+      for (let i = 0; i < p.count; i++) { const k = 1 + .12 * (vnoise(p.getX(i) * 2 + x, p.getY(i) * .8 + p.getZ(i), 3) - .5); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } lg.computeVertexNormals();
+      const log = new THREE.Mesh(lg, barkMat());
       log.rotation.set(0, a, Math.PI / 2); log.position.set(x, hf(x, z) + r * 0.7, z);
       log.castShadow = log.receiveShadow = true; g.add(log);
       obstacles.push({ x, z, r: l * 0.45 });
     }
-    const trunkMat = new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95 });
-    bark.repeat.set(2, 6);
-    for (let i = 0; i < 22; i++) {
-      const a = rnd() * TAU, r = 24 + rnd() * 45, x = Math.cos(a) * r, z = Math.sin(a) * r, rr = 0.8 + rnd() * 1.2;
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.8, rr * 1.3, 40, 16), trunkMat);
-      t.position.set(x, hf(x, z) + 19, z); t.castShadow = true; g.add(t);
-      obstacles.push({ x, z, r: rr * 1.5 });
+    for (let i = 0; i < 26; i++) {
+      const a = rnd() * TAU, r = 21 + rnd() * 42, x = Math.cos(a) * r, z = Math.sin(a) * r, rr = 0.8 + rnd() * 1.3;
+      const t = new THREE.Mesh(trunkGeo(rr, 42, i * 1.7), barkMat());
+      t.position.set(x, hf(x, z) - .4, z); t.castShadow = t.receiveShadow = true; g.add(t);
+      obstacles.push({ x, z, r: rr * 1.9 }); occluders.push({ m: t, x, z, r: rr * 1.7 });
     }
-    const ferns = new THREE.Mesh(fernGeometry(40, 70, 9, rnd), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }));
-    const fp = ferns.geometry.attributes.position; for (let i = 0; i < fp.count; i++) fp.setY(i, fp.getY(i) + hf(fp.getX(i), fp.getZ(i)));
-    ferns.castShadow = true; g.add(ferns);
-    const grass = new THREE.Mesh(grassGeometry(420, 90, 7, rnd, hf, [[70, 110, 40], [96, 130, 50], [120, 130, 60]]), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }));
-    g.add(grass);
+    g.add(fernField(60, 17, 46, rnd, hf, [0x8fb24a, 0x6f9a3c, 0xa6bf58]));
+    g.add(grassField(1100, 8, 44, rnd, hf, [0x8aa04a, 0x6f8c3a, 0xa8a860], .35, 1.05));
+    g.add(leafLitter(hf, rnd, { r: 28, kinds: [['ovate', .62, .95, 3000, [0x8a5a30, 0xa6713a, 0x6b4526, 0xb98a4e, 0x7a4a28]], ['oak', .72, 1.05, 2200, [0x7d5430, 0x94623a, 0x5e3f26, 0xa4804e, 0x8c4a26]]] }));
+    g.add(twigs(260, 26, rnd, hf, 0x5c4632, .8, 2.6), pebbles(260, 26, rnd, hf, rockMat('gray'), .05, .28));
     const mush = new THREE.MeshStandardMaterial({ color: 0xc8a070, roughness: 0.7 }), stem = new THREE.MeshStandardMaterial({ color: 0xeee0c8 });
     for (let i = 0; i < 14; i++) {
       const x = (rnd() - 0.5) * 40, z = (rnd() - 0.5) * 40; if (Math.hypot(x, z) < 6) continue;
@@ -423,10 +374,10 @@ class World {
       const cp = new THREE.Mesh(new THREE.SphereGeometry(s, 14, 8, 0, TAU, 0, Math.PI / 2), mush); cp.position.set(x, y + s * 1.3, z); cp.scale.y = 0.6; g.add(cp);
     }
     return {
-      id: 'forest', group: g, heightAt: hf, roam: 22, center: new V3(0, 0, 0), obstacles,
+      id: 'forest', group: g, occluders, heightAt: hf, roam: 22, center: new V3(0, 0, 0), obstacles,
       spots: { bask: new V3(baskRock.x, 0, baskRock.z), rub: { x: 16, z: -3 }, nest: new V3(-5, 0, 4) },
       sky: { top: 0x5f93d0, horizon: 0xd6e4e0, bottom: 0x3a4230, fog: 0xbfd0c4, near: 45, far: 150 },
-      light: { sun: 2.5, hemi: 0.85, sunCol: 0xfff0d8 },
+      light: { sun: 5.2, hemi: 0.25, sunCol: 0xffe2b8 }, env: 1.0,
     };
   }
 
@@ -439,8 +390,9 @@ class World {
       const dune = (Math.sin(x * 0.075 + fbm(x * 0.02, z * 0.02, 2, 4) * 5) * 0.5 + 0.5) * 3.2 * smoothstep(12, 36, r);
       return dune + (fbm(x * 0.05, z * 0.05, 3, 6) - 0.5) * 0.9 + bump(x, z);
     };
-    g.add(this._terrain(hf, groundTextures('desert'), 14));
-    const rt = rockTexture([168, 110, 76]);
+    this._trackLayer();
+    g.add(this._terrain(hf, 'desert'));
+    const rt = rockMat('red');
     const br = this._rock(g, baskRock.x, baskRock.z, baskRock.sx * 1.02, 1.1, baskRock.sz * 1.02, rt, 5.1, (x, z) => hf(x, z) - baskRock.h, 0.3);
     br.userData.temp = 0.7;
     const obstacles = [];
@@ -449,11 +401,11 @@ class World {
       this._rock(g, x, z, s * 1.4, s * 0.9, s, rt, i * 2.3, hf); obstacles.push({ x, z, r: s * 1.4 });
     }
     // 仙人掌（萨瓜罗）
-    const cactMat = new THREE.MeshStandardMaterial({ color: 0x4f7a48, roughness: 0.7 });
+    const cactMat = new THREE.MeshStandardMaterial({ color: 0x5c7a4a, roughness: 0.75 });
     const ribbed = (r, h) => {
-      const geo = new THREE.CylinderGeometry(r, r, h, 36, 8);
+      const geo = new THREE.CylinderGeometry(r, r, h, 144, 8);
       const p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.09 * Math.cos(a * 12); p.setX(i, x * k); p.setZ(i, z * k); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.10 * Math.pow(Math.abs(Math.cos(a * 9)), .7) - .05; p.setX(i, x * k); p.setZ(i, z * k); }
       geo.computeVertexNormals(); return geo;
     };
     for (let i = 0; i < 6; i++) {
@@ -470,29 +422,21 @@ class World {
       c.rotation.y = rnd() * TAU; c.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.add(c);
       obstacles.push({ x, z, r: 2 });
     }
-    // 灌木（石炭酸灌木）
-    const bushMat = new THREE.MeshStandardMaterial({ color: 0x5a6a38, roughness: 0.9, flatShading: true });
-    for (let i = 0; i < 16; i++) {
-      const a = rnd() * TAU, r = 13 + rnd() * 35, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      const b = new THREE.Group(); b.position.set(x, hf(x, z), z);
-      for (let k = 0; k < 6; k++) { const s = 0.5 + rnd() * 0.7; const m = new THREE.Mesh(makeRockGeo(k + i, 1), bushMat); m.scale.set(s, s * 0.8, s); m.position.set((rnd() - 0.5) * 1.4, 0.5 + rnd() * 0.8, (rnd() - 0.5) * 1.4); b.add(m); }
-      b.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.add(b);
-    }
-    g.add(new THREE.Mesh(grassGeometry(200, 90, 10, rnd, hf, [[190, 170, 110], [170, 150, 90], [150, 140, 90]], 0.3, 0.7), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-    // 足迹层
-    this._trackLayer(g, hf, 0x8a7550);
+    const sh = shrubField(26, 11, 46, rnd, hf); g.add(sh); for (const o of sh.userData.pts) obstacles.push(o);
+    g.add(grassField(420, 9, 44, rnd, hf, [0xd8c078, 0xc4a860, 0xb09a5c], .3, .8, { blades: 12, w: .02, wind: .07 }));
+    g.add(pebbles(900, 30, rnd, hf, new THREE.MeshStandardMaterial({ roughness: .9 }), .035, .22, [0xa88664, 0x8c6a50, 0xc0a080, 0x6e5a4a]), twigs(60, 26, rnd, hf, 0x9a8468, .6, 1.8, .028));
     return {
       id: 'desert', group: g, heightAt: hf, roam: 22, center: new V3(0, 0, 0), obstacles, tracks: true,
       spots: { bask: new V3(baskRock.x, 0, baskRock.z), rub: { x: 17, z: 4 }, nest: new V3(5, 0, -4) },
       sky: { top: 0x3a78d0, horizon: 0xf0dcc0, bottom: 0x8a7050, fog: 0xead8b8, near: 55, far: 170 },
-      light: { sun: 3.1, hemi: 0.8, sunCol: 0xfff0d0 },
+      light: { sun: 4.3, hemi: 0.15, sunCol: 0xffe6c0 }, env: .85,
     };
   }
 
   _bamboo() {
     const g = new THREE.Group(), rnd = mulberry32(31);
     const hf = (x, z) => { const r = Math.hypot(x, z); return (fbm(x * 0.04, z * 0.04, 3, 7) - 0.5) * 2.6 * smoothstep(12, 30, r) + (fbm(x * 0.13, z * 0.13, 2, 8) - 0.5) * 0.35; };
-    g.add(this._terrain(hf, groundTextures('bamboo'), 17));
+    g.add(this._terrain(hf, 'bamboo'));
     const c = mkCanvas(64, 256), cg = c.getContext('2d');
     const grd = cg.createLinearGradient(0, 0, 64, 0);
     grd.addColorStop(0, '#4f7a2c'); grd.addColorStop(0.5, '#86a846'); grd.addColorStop(1, '#4a7028');
@@ -501,12 +445,12 @@ class World {
     cg.fillStyle = '#3c5a20'; cg.fillRect(0, 246, 64, 10);
     for (let i = 0; i < 40; i++) { cg.fillStyle = `rgba(40,70,20,${Math.random() * 0.2})`; cg.fillRect(Math.random() * 64, 0, 2, 256); }
     const btex = new THREE.CanvasTexture(c); btex.wrapS = btex.wrapT = THREE.RepeatWrapping; btex.colorSpace = THREE.SRGBColorSpace;
-    const obstacles = [];
+    const obstacles = [], occluders = [];
     const stalk = (x, z, r, h) => {
       const t = btex.clone(); t.needsUpdate = true; t.repeat.set(1, h / 1.8);
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, h, 16, 1), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 }));
       m.position.set(x, hf(x, z) + h / 2 - 0.2, z); m.castShadow = true; m.receiveShadow = true; g.add(m);
-      obstacles.push({ x, z, r: r + 0.4 });
+      obstacles.push({ x, z, r: r + 0.4 }); occluders.push({ m, x, z, r });
       return m;
     };
     const perchStalk = new V3(3, 0, -5);
@@ -543,44 +487,25 @@ class World {
       const lm = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 1.1), new THREE.MeshStandardMaterial({ map: ltex, alphaTest: 0.4, side: THREE.DoubleSide, color: 0xa8d080 }));
       lm.position.copy(p).add(new V3(0, (i % 2 ? -0.5 : 0.45), (i % 3 - 1) * 0.35)); lm.rotation.set((i % 2 ? 2.6 : 0.4), rnd() * 3, rnd() - 0.5); g.add(lm);
     }
-    const ferns = new THREE.Mesh(fernGeometry(45, 70, 7, rnd), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }));
-    const fp = ferns.geometry.attributes.position; for (let i = 0; i < fp.count; i++) fp.setY(i, fp.getY(i) + hf(fp.getX(i), fp.getZ(i)));
-    g.add(ferns);
-    const rt = rockTexture([110, 118, 100]);
+    g.add(fernField(56, 10.5, 40, rnd, hf, [0x8fb84a, 0x78a83c, 0xa8c458]));
+    g.add(grassField(700, 6, 36, rnd, hf, [0x8fb04a, 0x78a040, 0xb0b868], .3, .9));
+    g.add(leafLitter(hf, rnd, { r: 26, kinds: [['long', .50, 1.25, 5200, [0xb89a5c, 0xa08048, 0xc8b078, 0x8c7040, 0x9aa050]]] }));
+    g.add(twigs(140, 24, rnd, hf, 0x8a7a50, .8, 2.6), pebbles(160, 24, rnd, hf, rockMat('gray'), .05, .26));
+    const rt = rockMat('gray');
     for (let i = 0; i < 10; i++) { const a = rnd() * TAU, r = 12 + rnd() * 25, s = 0.6 + rnd() * 1.4; this._rock(g, Math.cos(a) * r, Math.sin(a) * r, s * 1.3, s, s, rt, i * 3.1, hf); }
     return {
-      id: 'bamboo', group: g, heightAt: hf, roam: 16, center: new V3(2, 0, 3), obstacles,
+      id: 'bamboo', group: g, occluders, heightAt: hf, roam: 16, center: new V3(2, 0, 3), obstacles,
       perch: { stalk: new V3(perchStalk.x, hf(perchStalk.x, perchStalk.z), perchStalk.z), stalkR: 0.32, b0, b1, r: br },
       spots: { bask: new V3(-6, 0, 6), rub: { x: -9, z: -6 }, nest: new V3(-4, 0, 6) },
       sky: { top: 0x88aec8, horizon: 0xd6e6d4, bottom: 0x405030, fog: 0xbcd0bc, near: 22, far: 95 },
-      light: { sun: 1.9, hemi: 1.0, sunCol: 0xfff4e0 },
+      light: { sun: 4.6, hemi: 0.25, sunCol: 0xfff0cc }, env: 1.05,
     };
   }
 
   _ocean() {
     const g = new THREE.Group(), rnd = mulberry32(41);
     const hf = (x, z) => (fbm(x * 0.04, z * 0.04, 3, 3) - 0.5) * 3 + (fbm(x * 0.2, z * 0.2, 2, 5) - 0.5) * 0.3;
-    const tex = groundTextures('sea');
-    const floor = this._terrain(hf, tex, 14);
-    // 焦散
-    const cc = mkCanvas(512, 512), cg = cc.getContext('2d'), img = cg.createImageData(512, 512);
-    const P = 8, grid = [];
-    for (let i = 0; i < P; i++) { grid.push([]); for (let j = 0; j < P; j++) grid[i].push([rnd(), rnd()]); }
-    for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
-      const u = x / 512 * P, v = y / 512 * P, ci = Math.floor(u), cj = Math.floor(v); let d1 = 9, d2 = 9;
-      for (let oi = -1; oi <= 1; oi++) for (let oj = -1; oj <= 1; oj++) {
-        const gi = ci + oi, gj = cj + oj, q = grid[(gi + P) % P][(gj + P) % P];
-        const dx = u - gi - q[0], dy = v - gj - q[1], d = (dx * dx + dy * dy) / (P * P);
-        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-      }
-      const e = Math.sqrt(d2) - Math.sqrt(d1);
-      const l = Math.pow(clamp(1 - e * 14, 0, 1), 3) * 255;
-      const k = (y * 512 + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = l; img.data[k + 3] = 255;
-    }
-    cg.putImageData(img, 0, 0);
-    this.caustic = repTex(cc, 10);
-    floor.material.emissiveMap = this.caustic; floor.material.emissive = new THREE.Color(0x6fd8e8); floor.material.emissiveIntensity = 0.55;
-    g.add(floor);
+    g.add(this._terrain(hf, 'sea'));
     const surfY = 15;
     // 水面
     const wc = mkCanvas(256, 256), wg = wc.getContext('2d'), wi = wg.createImageData(256, 256);
@@ -589,12 +514,14 @@ class World {
     this.waterN = repTex(heightToNormal(wc, 6), 12, false);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshPhysicalMaterial({ color: 0x7fd0e0, normalMap: this.waterN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.05, transparent: true, opacity: 0.72, side: THREE.DoubleSide, envMapIntensity: 1.5 }));
     water.rotation.x = -Math.PI / 2; water.position.y = surfY; g.add(water);
-    // 光束
-    const rayMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    // 光束：两端与边缘都渐隐的片状光
+    const rc = mkCanvas(64, 128), rx = rc.getContext('2d'), ri = rx.createImageData(64, 128);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const a = Math.pow(Math.sin(Math.PI * (x + .5) / 64), 2) * Math.pow(1 - y / 128, 1.3) * smoothstep(0, .06, y / 128), k = (y * 64 + x) * 4; ri.data[k] = ri.data[k + 1] = ri.data[k + 2] = 255 * a; ri.data[k + 3] = 255; } rx.putImageData(ri, 0, 0);
+    const rayT = new THREE.CanvasTexture(rc);
     this.rays = [];
-    for (let i = 0; i < 9; i++) {
-      const r = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 4, surfY + 4, 16, 1, true), rayMat.clone());
-      r.position.set(rand(-25, 25), surfY / 2, rand(-25, 25)); r.rotation.z = 0.25; r.rotation.x = 0.1;
+    for (let i = 0; i < 22; i++) {
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(1.5 + rnd() * 3, surfY * 1.25), new THREE.MeshBasicMaterial({ map: rayT, color: 0x9fe8ff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      r.position.set(rand(-25, 25), surfY * .48, rand(-25, 25)); r.rotation.set(.12, rnd() * TAU, .22); r.userData.noCast = true;
       g.add(r); this.rays.push(r);
     }
     // 珊瑚
@@ -619,43 +546,48 @@ class World {
       grp.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.add(grp);
       obstacles.push({ x, z, r: 1.5 });
     }
-    const rt = rockTexture([96, 104, 100]);
+    const rt = rockMat('sea');
     for (let i = 0; i < 12; i++) { const a = rnd() * TAU, r = 14 + rnd() * 30, s = 1 + rnd() * 2.5; const x = Math.cos(a) * r, z = Math.sin(a) * r; this._rock(g, x, z, s * 1.4, s, s * 1.1, rt, i * 1.3, hf); obstacles.push({ x, z, r: s * 1.4 }); }
-    // 海藻
+    g.add(grassField(900, 5, 40, rnd, hf, [0x5f8a34, 0x789c40, 0x4c7430], .8, 2.2, { blades: 7, w: .05, wind: .5, freq: .8 }));
+    g.add(pebbles(500, 30, rnd, hf, new THREE.MeshStandardMaterial({ roughness: .8 }), .04, .22, [0xe8e0cc, 0xb8a890, 0xd8b8a0, 0x8c9088]));
     this.kelp = [];
-    const kelpMat = new THREE.MeshStandardMaterial({ color: 0x5a7a2a, side: THREE.DoubleSide, roughness: 0.6, transparent: true, opacity: 0.95 });
-    for (let i = 0; i < 30; i++) {
+    const kelpMat = new THREE.MeshStandardMaterial({ color: 0x6f7a2a, side: THREE.DoubleSide, roughness: 0.55 });
+    for (let i = 0; i < 34; i++) {
       const a = rnd() * TAU, r = 12 + rnd() * 30, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 5 + rnd() * 7;
-      const geo = new THREE.PlaneGeometry(0.5, h, 1, 20); geo.translate(0, h / 2, 0);
-      const m = new THREE.Mesh(geo, kelpMat); m.position.set(x, hf(x, z), z); m.rotation.y = rnd() * 3;
+      const geo = new THREE.PlaneGeometry(0.62, h, 4, 40); geo.translate(0, h / 2, 0); const p = geo.attributes.position;
+      for (let k = 0; k < p.count; k++) { const u = p.getX(k) / .31, y = p.getY(k); p.setX(k, p.getX(k) * (.55 + .45 * Math.sin(Math.PI * Math.min(1, y / h + .12)))); p.setZ(k, Math.sin(y * 4 + u) * .10 * Math.abs(u) + u * u * .08); } geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, kelpMat); m.position.set(x, hf(x, z), z); m.rotation.y = rnd() * 3; m.castShadow = true;
       m.userData.base = geo.attributes.position.array.slice(); m.userData.ph = rnd() * 6;
       g.add(m); this.kelp.push(m);
     }
     // 鱼群
-    const fg = new THREE.ConeGeometry(0.12, 0.55, 6); fg.rotateX(Math.PI / 2);
-    this.fish = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ color: 0xc8d8e0, metalness: 0.4, roughness: 0.3 }), 40);
+    this.fish = new THREE.InstancedMesh(fishGeo(), new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.32, side: THREE.DoubleSide, clearcoat: .4 }), 40); this.fish.castShadow = true;
     this.fishData = Array.from({ length: 40 }, () => ({ o: new V3(rand(-3, 3), rand(-1.5, 1.5), rand(-3, 3)), ph: rnd() * TAU }));
     g.add(this.fish);
     return {
       id: 'ocean', group: g, heightAt: hf, roam: 20, center: new V3(0, 0, 0), obstacles, water: true, surfY,
       swimMin: 2.5, swimMax: 11, spots: { bask: new V3(0, 0, 0), rub: { x: 10, z: -8 }, nest: new V3(0, 0, 0) },
       sky: { top: 0x0e5a78, horizon: 0x1a7890, bottom: 0x06304a, fog: 0x0f5d73, density: 0.028 },
-      light: { sun: 1.7, hemi: 0.9, sunCol: 0xd8f4ff },
+      light: { sun: 3.0, hemi: 0.7, sunCol: 0xd8f4ff }, env: 1.2,
     };
   }
 
+  // 影棚：深色无缝背景 + 三点布光，专看模型
+  _studio() {
+    const g = new THREE.Group();
+    const c = mkCanvas(512, 512), x = c.getContext('2d'), gr = x.createRadialGradient(256, 256, 0, 256, 256, 256); gr.addColorStop(0, '#5a5b5c'); gr.addColorStop(.16, '#4a4b4c'); gr.addColorStop(.42, '#232425'); gr.addColorStop(1, '#101112'); x.fillStyle = gr; x.fillRect(0, 0, 512, 512);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const f = new THREE.Mesh(new THREE.CircleGeometry(60, 96), new THREE.MeshStandardMaterial({ map: t, roughness: .62 })); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; g.add(f);
+    return { id: 'studio', studio: true, group: g, heightAt: () => 0, roam: 9, center: new V3(0, 0, 0), obstacles: [], spots: {}, surfY: 60, swimMin: 2.5, swimMax: 5,
+      sky: { top: 0x4a525c, horizon: 0x1a1e23, bottom: 0x0b0d10, fog: 0x17191b, near: 9, far: 40 }, light: { sun: 4.6, hemi: 0.35, sunCol: 0xfff0e0 }, env: 1.5 };
+  }
+
   // 沙地足迹层
-  _trackLayer(g, hf, color) {
-    const n = 1024, S = 80;
+  _trackLayer() { // 足迹写进一张图，由沙地材质当作真实凹陷来渲染
+    const n = 2048;
     this.trackC = mkCanvas(n, n); this.trackG = this.trackC.getContext('2d');
-    this.trackTex = new THREE.CanvasTexture(this.trackC);
-    const geo = new THREE.PlaneGeometry(S, S, 160, 160); geo.rotateX(-Math.PI / 2);
-    const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, hf(p.getX(i), p.getZ(i)) + 0.025);
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, alphaMap: this.trackTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
-    m.receiveShadow = true;
-    g.add(m);
-    this.trackS = S; this.trackN = n;
+    this.trackTex = new THREE.CanvasTexture(this.trackC); this.trackTex.generateMipmaps = false; this.trackTex.minFilter = THREE.LinearFilter;
+    this.trackS = 80; this.trackN = n; NAT.track.value = this.trackTex;
   }
   stampTrack(x, z, r) {
     if (!this.cur?.tracks || !this.trackG) return;
@@ -663,7 +595,7 @@ class World {
     const u = (x + S / 2) / S * n, v = (z + S / 2) / S * n, rr = Math.max(2, r / S * n);
     const g = this.trackG;
     const grd = g.createRadialGradient(u, v, 0, u, v, rr);
-    grd.addColorStop(0, 'rgba(255,255,255,0.3)'); grd.addColorStop(0.6, 'rgba(255,255,255,0.18)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    grd.addColorStop(0, 'rgba(255,255,255,0.22)'); grd.addColorStop(0.65, 'rgba(255,255,255,0.13)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grd; g.beginPath(); g.arc(u, v, rr, 0, TAU); g.fill();
     this.trackDirty = true;
   }
@@ -751,7 +683,7 @@ class World {
     snow.rotation.x = -Math.PI / 2; snow.position.set(0, 0.05, z0 - Db / 2); snow.receiveShadow = true; g.add(snow);
     const snowEdge = new THREE.Mesh(new THREE.BoxGeometry(Wb, 0.25, 0.02), this.snowMat); snowEdge.position.set(0, -0.08, z0 + 0.01); g.add(snowEdge);
     // 入口石块、枯树、草
-    const rt = rockTexture([120, 116, 108]);
+    const rt = rockMat('gray');
     const hfTop = () => 0;
     for (let i = 0; i < 5; i++) { const a = Math.PI + i / 4 * Math.PI; this._rock(g, xE + Math.cos(a) * tR * 2.8, z0 + Math.sin(a) * tR * 2.4 - 0.2, 0.6 + (i % 2) * 0.4, 0.5, 0.6, rt, i * 2.2, hfTop, 0.2); }
     this._rock(g, xE - tR * 4, z0 - Db * 0.4, 1.6, 1.0, 1.4, rt, 9, hfTop, 0.3);
@@ -790,7 +722,7 @@ class World {
   // ============================================================ 光照 / 天空
   applyLighting() {
     const h = this.cur; if (!h) return;
-    const s = h.sky, nt = this.night && h.id !== 'ocean' && h.id !== 'den';
+    const s = h.sky, nt = this.night && !['ocean', 'den', 'studio'].includes(h.id), wet = h.water && !h.studio;
     const aut = this.season === 'autumn', win = this.season === 'winter';
     const col = c => new THREE.Color(c);
     let top = col(s.top), hor = col(s.horizon), bot = col(s.bottom), fog = col(s.fog);
@@ -798,22 +730,28 @@ class World {
     if (win) { top.lerp(col(0x9aa8ba), 0.6); hor.lerp(col(0xdde4ea), 0.6); fog.lerp(col(0xd0d8e0), 0.6); }
     if (nt) { top = col(0x03060f); hor = col(0x16223a); bot = col(0x05070a); fog = col(0x0c1420); }
     this.skyU.top.value.copy(top); this.skyU.horizon.value.copy(hor); this.skyU.bottom.value.copy(bot);
-    this.skyU.sunAmt.value = nt || h.water ? 0 : 1;
-    this.sky.visible = !h.water;
+    this.skyU.sunAmt.value = nt || wet ? 0 : 1;
+    this.sky.visible = !wet && !h.studio;
+    this.skyU.uKind.value = { forest: 1, desert: 2, bamboo: 3 }[h.id] || 0; this.skyU.uCloud.value = nt || h.water || h.studio ? 0 : 1;
     this.stars.visible = nt; this.moon.visible = nt;
-    if (h.water) { this.scene.fog = new THREE.FogExp2(fog, s.density); this.scene.background = fog; }
-    else { this.scene.fog = new THREE.Fog(fog, s.near * (nt ? 0.6 : 1), s.far * (nt ? 0.7 : 1)); this.scene.background = null; }
+    if (wet) { this.scene.fog = new THREE.FogExp2(fog, s.density); this.scene.background = fog; }
+    else { this.scene.fog = new THREE.Fog(fog, s.near * (nt ? 0.6 : 1), s.far * (nt ? 0.7 : 1)); this.scene.background = h.studio ? fog : null; }
     const L = h.light;
-    this.sun.intensity = nt ? 0.45 : L.sun * (aut ? 0.8 : win ? 0.7 : 1);
+    this.sun.intensity = nt ? 3.2 : L.sun * (aut ? 0.8 : win ? 0.7 : 1);
     this.sun.color.set(nt ? 0x8aa8ff : aut ? 0xffd8a8 : L.sunCol);
-    this.hemi.intensity = nt ? 0.25 : L.hemi;
-    this.hemi.color.set(nt ? 0x4a6090 : h.water ? 0x8fdcf0 : 0xcfe3ff);
-    this.hemi.groundColor.set(nt ? 0x101418 : h.water ? 0x20405a : 0x4a4030);
-    this.fill.intensity = nt ? 0.12 : 0.4;
+    this.hemi.intensity = nt ? 1.5 : L.hemi;
+    this.hemi.color.set(nt ? 0x4a6090 : wet ? 0x8fdcf0 : 0xcfe3ff);
+    this.hemi.groundColor.set(nt ? 0x101418 : wet ? 0x20405a : 0x4a4030);
+    this.fill.intensity = nt ? 1.1 : h.studio ? 1.0 : 0.4;
     this.sunDir.set(aut || win ? 0.6 : 0.45, aut || win ? 0.45 : 0.8, 0.35).normalize();
     if (nt) this.moon.position.copy(this.sunDir).multiplyScalar(350);
-    this.renderer.toneMappingExposure = nt ? 0.9 : 1.0;
-    this.scene.environmentIntensity = nt ? 0.15 : h.water ? 0.5 : 0.6;
+    this.renderer.toneMappingExposure = nt ? 1.25 : 1.0;
+    this.dapple = nt ? 0 : { forest: .85, bamboo: .75 }[h.id] || 0;
+    if (win || aut) this.dapple *= .4;
+    this.scene.environmentIntensity = nt ? 5 : h.env ?? 1;
+    const k = this.dim ? .22 : 1; this.sun.intensity *= k; this.hemi.intensity *= k; this.fill.intensity *= this.dim ? .5 : 1; this.scene.environmentIntensity *= this.dim ? .3 : 1; if (this.scene.fog) this.scene.fog.color.multiplyScalar(k);
+    this.skyU.top.value.multiplyScalar(k); this.skyU.horizon.value.multiplyScalar(k); this.skyU.bottom.value.multiplyScalar(k);
+    this.bakeEnv();
   }
   setNight(v) { this.night = v; this.applyLighting(); }
   setSeason(s) { this.season = s; this.applyLighting(); this.leafIM.visible = s === 'autumn'; if (s !== 'autumn') this.leafData.forEach(d => d.p.y = -99); }
@@ -828,20 +766,22 @@ class World {
   }
 
   update(dt, focus) {
-    this.time += dt;
+    this.time += dt; NAT.time.value = this.time;
     const c = focus;
-    this.sun.position.copy(c).addScaledVector(this.sunDir, 60);
-    this.sun.target.position.copy(c);
+    this.sun.shadow.radius = this.cur?.water && !this.cur.studio ? 100 + this.time % 900 : 1 + (this.dapple || 0);
+    // 阴影范围随镜头远近收放（近景时阴影精度更高），并对齐到阴影贴图像素，避免移动时边缘闪动
+    const want = clamp(this.camera.position.distanceTo(c) * 1.25 + 1.5, 4, 24); if (!(want < this.shSize && want > this.shSize * .62)) { this.shSize = want * 1.22; this.setShadowSize(this.shSize); }
+    const px = 2 * this.shSize / this.sun.shadow.mapSize.x, ax = _a.crossVectors(this.sunDir, UP).normalize(), ay = _b.crossVectors(ax, this.sunDir), sx = Math.round(c.dot(ax) / px) * px - c.dot(ax), sy = Math.round(c.dot(ay) / px) * px - c.dot(ay);
+    this.sun.target.position.copy(c).addScaledVector(ax, sx).addScaledVector(ay, sy); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 60);
     this.fill.position.copy(c).add(new V3(-30, 20, -20));
     this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position);
     if (this.moon.visible) this.moon.position.copy(this.camera.position).addScaledVector(this.sunDir, 350);
     this.fx.update(dt); this.dust.update(dt); this.weather.update(dt);
     if (this.trackDirty && (this._tk = (this._tk || 0) + 1) % 3 === 0) { this.trackTex.needsUpdate = true; this.trackDirty = false; }
     const h = this.cur;
-    if (h?.water) {
-      this.caustic.offset.set(Math.sin(this.time * 0.13) * 0.4, this.time * 0.02);
+    if (h?.water && !h.studio) {
       this.waterN.offset.set(this.time * 0.01, this.time * 0.007);
-      for (const r of this.rays) r.material.opacity = 0.035 + 0.03 * Math.sin(this.time * 0.6 + r.position.x);
+      for (const r of this.rays) r.material.opacity = 0.09 + 0.07 * Math.sin(this.time * 0.6 + r.position.x);
       for (const k of this.kelp) {
         const p = k.geometry.attributes.position, b = k.userData.base;
         for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1]; p.setX(i, b[i * 3] + Math.sin(this.time * 0.8 + k.userData.ph + y * 0.3) * y * 0.08); p.setZ(i, b[i * 3 + 2] + Math.cos(this.time * 0.6 + k.userData.ph + y * 0.25) * y * 0.06); }

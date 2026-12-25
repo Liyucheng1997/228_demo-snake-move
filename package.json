@@ -1,0 +1,16 @@
+{
+  "name": "snakes-3d",
+  "version": "2.0.0",
+  "private": true,
+  "description": "蛇类三维图鉴：程序化建模的 8 种蛇",
+  "license": "MIT",
+  "scripts": {
+    "start": "python -m http.server 8765 --bind 127.0.0.1",
+    "vendor": "esbuild tools/vendor-entry.js --bundle --minify --format=iife --legal-comments=inline --outfile=vendor/three.bundle.js",
+    "test": "python tests/smoke.py"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.170.0"
+  }
+}

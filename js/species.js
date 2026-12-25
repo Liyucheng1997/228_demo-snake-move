@@ -26,7 +26,7 @@ const SPECIES = [
     habitat: 'forest', length: 26, radius: 0.78, N: 260, vent: 0.88, babyScale: 0.16,
     profile: curve([[0, .55], [.04, .6], [.14, .86], [.3, 1], [.66, 1], [.82, .8], [.88, .62], [.95, .3], [1, .05]]),
     section: { up: 2.25, lo: 3.8, ridge: 0.08, belly: 0.8 },
-    head: { type: 'python', len: 1.65, w: 0.5, top: 0.33, bot: 0.27, eyeZ: 0.62, eyePhi: 0.62, eyeR: 0.075, brow: 0.2, nostrilPhi: 0.9, scales: 'mixed', labialPits: true },
+    head: { shape: 'python', type: 'python', len: 1.65, w: 0.5, top: 0.33, bot: 0.27, eyeZ: 0.62, eyePhi: 0.62, eyeR: 0.075, brow: 0.2, nostrilPhi: 0.9, scales: 'mixed', labialPits: true },
     scales: { rows: 55, ventrals: 260, aspect: 1.0, shape: 'round', keel: 0, rough: 0.4, clearcoat: 0.55, irid: 0.3, sV: 0.74, gap: [48, 36, 22], gapMix: 0.5, bump: 1.7 },
     eye: { iris: 0xa47a42, iris2: 0x5c3e1e, pupil: 'slit' },
     tongue: 0x3a2230, mouth: 0xe7a3a0, fangs: 'aglyph', spurs: true, thermalPits: true,
@@ -96,9 +96,9 @@ const SPECIES = [
     id: 'cobra', name: '眼镜蛇', en: 'Indian Cobra', latin: 'Naja naja',
     family: '眼镜蛇科 Elapidae', venom: 3, venomText: '剧毒 · 神经毒素',
     habitat: 'forest', length: 20, radius: 0.34, N: 240, vent: 0.82, babyScale: 0.2,
-    profile: curve([[0, .78], [.05, .82], [.2, .95], [.5, 1], [.7, .9], [.82, .66], [.92, .3], [1, .04]]),
+    profile: curve([[0, .66], [.05, .72], [.2, .95], [.5, 1], [.7, .9], [.82, .66], [.92, .3], [1, .04]]),
     section: { up: 2.1, lo: 3.2, ridge: 0.0, belly: 0.82 },
-    head: { type: 'elapid', len: 0.82, w: 0.28, top: 0.2, bot: 0.16, eyeZ: 0.65, eyePhi: 0.6, eyeR: 0.07, brow: 0.1, nostrilPhi: 0.95, scales: 'plates' },
+    head: { shape: 'cobra', type: 'elapid', len: 0.82, w: 0.28, top: 0.2, bot: 0.16, eyeZ: 0.65, eyePhi: 0.6, eyeR: 0.050, brow: 0.1, nostrilPhi: 0.95, scales: 'plates' },
     scales: { rows: 21, ventrals: 190, aspect: 1.25, shape: 'smooth', keel: 0, rough: 0.34, clearcoat: 0.75, irid: 0.15, sV: 0.7, gap: [40, 30, 20], gapMix: 0.5, bump: 1.4 },
     eye: { iris: 0x3a2a1a, iris2: 0x1a120a, pupil: 'round' },
     tongue: 0x161616, mouth: 0xdb8d8d, fangs: 'proteroglyph', hood: true,
@@ -155,7 +155,7 @@ const SPECIES = [
     habitat: 'desert', length: 16, radius: 0.46, N: 230, vent: 0.9, babyScale: 0.24,
     profile: curve([[0, .5], [.04, .54], [.15, .85], [.45, 1], [.7, .92], [.88, .6], [.93, .46], [.985, .38], [1, .34]]),
     section: { up: 2.3, lo: 3.6, ridge: 0.05, belly: 0.78 },
-    head: { type: 'viper', len: 1.15, w: 0.5, top: 0.32, bot: 0.26, eyeZ: 0.62, eyePhi: 0.62, eyeR: 0.064, brow: 1.0, nostrilPhi: 0.72, scales: 'granular', lorealPit: true, nU: 2.8 },
+    head: { shape: 'crotalus', type: 'viper', len: 1.15, w: 0.5, top: 0.32, bot: 0.26, eyeZ: 0.62, eyePhi: 0.62, eyeR: 0.064, brow: 1.0, nostrilPhi: 0.72, scales: 'granular', lorealPit: true, nU: 2.8 },
     scales: { rows: 27, ventrals: 180, aspect: 1.35, shape: 'keeled', keel: 0.9, rough: 0.6, clearcoat: 0.25, irid: 0, sV: 0.68, gap: [60, 50, 40], gapMix: 0.45, bump: 2.2 },
     eye: { iris: 0xb8a078, iris2: 0x6a5838, pupil: 'slit' },
     tongue: 0x1e1e1e, mouth: 0xe4a4a4, fangs: 'solenoglyph', rattle: true, thermalPits: true,
@@ -215,7 +215,7 @@ const SPECIES = [
     habitat: 'desert', length: 10, radius: 0.26, N: 200, vent: 0.9, babyScale: 0.3,
     profile: curve([[0, .5], [.04, .55], [.15, .86], [.45, 1], [.7, .9], [.88, .58], [.93, .45], [.985, .38], [1, .34]]),
     section: { up: 2.3, lo: 3.4, ridge: 0.04, belly: 0.8 },
-    head: { type: 'viper', len: 0.72, w: 0.34, top: 0.21, bot: 0.17, eyeZ: 0.62, eyePhi: 0.66, eyeR: 0.05, brow: 1.1, nostrilPhi: 0.75, scales: 'granular', lorealPit: true, horns: true, nU: 2.7 },
+    head: { shape: 'cerastes', type: 'viper', len: 0.72, w: 0.34, top: 0.21, bot: 0.17, eyeZ: 0.62, eyePhi: 0.66, eyeR: 0.05, brow: 1.1, nostrilPhi: 0.75, scales: 'granular', lorealPit: true, horns: true, nU: 2.7 },
     scales: { rows: 23, ventrals: 145, aspect: 1.3, shape: 'keeled', keel: 0.9, rough: 0.62, clearcoat: 0.2, irid: 0, sV: 0.68, gap: [90, 75, 55], gapMix: 0.4, bump: 2.2 },
     eye: { iris: 0xd6bf94, iris2: 0x8c7650, pupil: 'slit' },
     tongue: 0x3a2a2a, mouth: 0xe8b0aa, fangs: 'solenoglyph', rattle: true, thermalPits: true,
@@ -248,7 +248,7 @@ const SPECIES = [
       if (segDist(ax, hz, eye.hx, eye.hz, 0.96, 0.12) < 0.07) c = C(0x9a7a56);
       return c;
     },
-    chin() { return C(0xf2eadc); },
+    chin(hx) { return mixC(C(0xefe5d0), C(0xd9c6a0), smoothstep(.6, 1, Math.abs(hx))); },
     facts: [['分布', '美国西南部、墨西哥西北部沙漠'], ['体长', '45–80 cm'], ['食性', '更格卢鼠、蜥蜴'], ['毒性', '有毒，毒性较弱于大型响尾蛇'], ['繁殖', '胎生，一次 5–18 条'], ['特征', '眼上方一对角状鳞；侧进运动']],
     intro: '角响尾蛇是“侧进运动”的代名词：身体只有两三处短暂接触滚烫的流沙，其余部分腾空并向侧前方抛出，在沙面留下一串互相平行、呈 J 形的痕迹。眼上方的角状眶上鳞可在它埋入沙中时像“遮阳板”一样保护眼睛。',
     notes: {
@@ -263,9 +263,9 @@ const SPECIES = [
     id: 'corn', name: '玉米蛇', en: 'Corn Snake', latin: 'Pantherophis guttatus',
     family: '游蛇科 Colubridae', venom: 0, venomText: '无毒 · 绞杀',
     habitat: 'forest', length: 16, radius: 0.25, N: 230, vent: 0.83, babyScale: 0.24,
-    profile: curve([[0, .85], [.06, .9], [.3, 1], [.6, .98], [.83, .72], [.93, .35], [1, .04]]),
+    profile: curve([[0, .60], [.05, .66], [.2, .90], [.35, 1], [.6, .98], [.83, .72], [.93, .35], [1, .04]]),
     section: { up: 2.2, lo: 4.2, ridge: 0.0, belly: 0.82 },
-    head: { type: 'colubrid', len: 0.66, w: 0.2, top: 0.15, bot: 0.12, eyeZ: 0.65, eyePhi: 0.62, eyeR: 0.066, brow: 0.1, nostrilPhi: 0.95, scales: 'plates' },
+    head: { shape: 'colubrid', type: 'colubrid', len: 0.66, w: 0.2, top: 0.15, bot: 0.12, eyeZ: 0.65, eyePhi: 0.62, eyeR: 0.046, brow: 0.1, nostrilPhi: 0.95, scales: 'plates' },
     scales: { rows: 27, ventrals: 220, aspect: 1.25, shape: 'smooth', keel: 0.2, rough: 0.32, clearcoat: 0.8, irid: 0.1, sV: 0.66, gap: [60, 30, 20], gapMix: 0.45, bump: 1.4 },
     eye: { iris: 0xc86a3a, iris2: 0x7a3218, pupil: 'round' },
     tongue: 0xc8323a, mouth: 0xf0b0b0, fangs: 'aglyph',
@@ -274,14 +274,14 @@ const SPECIES = [
     swatch: ['#e0753c', '#c43a2a', '#1c0f0c'],
     body(x, y, s, v, r, R) {
       const as = Math.abs(s);
-      let base = mixC(C(0xe0753c), C(0xc9652f), fbm(x / R * 2, y / R * 2, 2, 6));
+      let base = mixC(C(0xcc7a4a), C(0xb5683c), fbm(x / R * 2, y / R * 2, 2, 6));
       base = mixC(base, C(0xe8a070), smoothstep(0.5, 0.66, as) * 0.6);
       const P = 2.3 * R;
       const wy = y + (fbm(x / R, y / R, 2, 3) - 0.5) * 0.5 * R;
       const k = Math.round(wy / P), yl = wy - k * P;
       const a = 1.3 * R * (1 - 0.25 * smoothstep(0.6, 0.9, v)), b = 0.72 * R;
       const d = Math.pow(Math.pow(Math.abs(x) / a, 3) + Math.pow(Math.abs(yl) / b, 3), 1 / 3);
-      if (d < 0.82) return mixC(C(0xc43a2a), C(0xa62a22), fbm(x / R * 3, y / R * 3, 2, 9));
+      if (d < 0.82) return mixC(C(0xa53c28), C(0x862a1f), fbm(x / R * 3, y / R * 3, 2, 9));
       if (d < 1.0) return C(0x1c0f0c);
       const wy2 = wy - P / 2, yl2 = wy2 - Math.round(wy2 / P) * P;
       const d2 = Math.hypot((Math.abs(x) - 0.5 * Math.PI * r) / (0.42 * R), yl2 / (0.45 * R));
@@ -296,12 +296,12 @@ const SPECIES = [
     },
     headCol(hx, hz, eye) {
       const ax = Math.abs(hx);
-      let c = C(0xe07a40);
+      let c = C(0xcb7a48);
       const dv = segDist(ax, hz, 0, 0.84, 0.48, 0.36);
-      if (dv < 0.06) c = C(0xc0392b); else if (dv < 0.09) c = C(0x1c0f0c);
+      if (dv < 0.06) c = C(0xa23a26); else if (dv < 0.09) c = C(0x1c0f0c);
       const de = segDist(ax, hz, eye.hx, eye.hz, 0.95, 0.12);
-      if (de < 0.06) c = C(0xc0392b); else if (de < 0.085) c = C(0x1c0f0c);
-      if (ax < 0.42 && Math.abs(hz - 0.74) < 0.03) c = C(0xc0392b);
+      if (de < 0.06) c = C(0xa23a26); else if (de < 0.085) c = C(0x1c0f0c);
+      if (ax < 0.42 && Math.abs(hz - 0.74) < 0.03) c = C(0xa23a26);
       if (ax > 0.9) c = C(0xf0c090);
       return c;
     },
@@ -322,7 +322,7 @@ const SPECIES = [
     habitat: 'bamboo', length: 12, radius: 0.2, N: 220, vent: 0.82, babyScale: 0.28,
     profile: curve([[0, .45], [.05, .55], [.2, .86], [.5, 1], [.72, .85], [.82, .6], [.93, .28], [1, .04]]),
     section: { up: 2.1, lo: 3.0, ridge: 0.06, belly: 0.88 },
-    head: { type: 'viper', len: 0.78, w: 0.32, top: 0.2, bot: 0.16, eyeZ: 0.63, eyePhi: 0.6, eyeR: 0.07, brow: 0.6, nostrilPhi: 0.75, scales: 'granular', lorealPit: true, nU: 2.6 },
+    head: { shape: 'trimeresurus', type: 'viper', len: 0.78, w: 0.32, top: 0.2, bot: 0.16, eyeZ: 0.63, eyePhi: 0.6, eyeR: 0.060, brow: 0.6, nostrilPhi: 0.75, scales: 'granular', lorealPit: true, nU: 2.6 },
     scales: { rows: 21, ventrals: 165, aspect: 1.4, shape: 'keeled', keel: 0.35, rough: 0.4, clearcoat: 0.6, irid: 0.05, sV: 0.7, gap: [30, 70, 25], gapMix: 0.4, bump: 1.6 },
     eye: { iris: 0xe04a1c, iris2: 0x9a2a10, pupil: 'slit' },
     tongue: 0xc43a2a, mouth: 0xeaa8a0, fangs: 'solenoglyph', thermalPits: true,
@@ -331,7 +331,7 @@ const SPECIES = [
     swatch: ['#4caa3a', '#f1f4e0', '#c9432d'],
     body(x, y, s, v, r, R) {
       const as = Math.abs(s), sV = 0.7;
-      let c = mixC(C(0x3c9632), C(0x62c046), smoothstep(0.05, 0.6, as));
+      let c = mixC(C(0x3d8a33), C(0x6fb04a), smoothstep(0.05, 0.6, as));
       c = mulC(c, 0.92 + 0.16 * fbm(x / R * 4, y / R * 4, 2, 7));
       if (as > sV - 0.075 && as < sV - 0.04) c = C(0xf1f4e0);
       else if (as >= sV - 0.04) c = C(0xc9432d);
@@ -341,7 +341,7 @@ const SPECIES = [
     belly(v) { return mixC(C(0xcfe49a), C(0xa45a38), smoothstep(0.87, 0.97, v)); },
     headCol(hx) {
       const ax = Math.abs(hx);
-      let c = mixC(C(0x46a338), C(0x58b842), smoothstep(0.2, 0.8, ax));
+      let c = mixC(C(0x458f38), C(0x5ea548), smoothstep(0.2, 0.8, ax));
       if (Math.abs(ax - 0.85) < 0.03) c = C(0xeef4d0);
       if (ax > 0.88) c = C(0xd9ee9e);
       return c;
@@ -361,9 +361,9 @@ const SPECIES = [
     id: 'krait', name: '银环蛇', en: 'Many-banded Krait', latin: 'Bungarus multicinctus',
     family: '眼镜蛇科 Elapidae', venom: 3, venomText: '剧毒 · 神经毒素',
     habitat: 'forest', night: true, length: 17, radius: 0.21, N: 240, vent: 0.87, babyScale: 0.24,
-    profile: curve([[0, .9], [.08, .95], [.4, 1], [.8, .95], [.87, .75], [.95, .35], [1, .05]]),
+    profile: curve([[0, .60], [.06, .70], [.2, .90], [.4, 1], [.8, .95], [.87, .75], [.95, .35], [1, .05]]),
     section: { up: 2.0, lo: 3.2, ridge: 0.35, belly: 0.85 },
-    head: { type: 'elapid', len: 0.52, w: 0.17, top: 0.13, bot: 0.1, eyeZ: 0.68, eyePhi: 0.64, eyeR: 0.031, brow: 0, nostrilPhi: 0.95, scales: 'plates' },
+    head: { shape: 'krait', type: 'elapid', len: 0.52, w: 0.17, top: 0.13, bot: 0.1, eyeZ: 0.68, eyePhi: 0.64, eyeR: 0.031, brow: 0, nostrilPhi: 0.95, scales: 'plates' },
     scales: { rows: 15, ventrals: 215, aspect: 1.1, shape: 'smooth', keel: 0, rough: 0.22, clearcoat: 1.0, irid: 0.3, sV: 0.74, gap: [8, 8, 10], gapMix: 0.5, bump: 1.2, vertebral: true },
     eye: { iris: 0x141414, iris2: 0x0a0a0a, pupil: 'round' },
     tongue: 0xd6cfc8, mouth: 0xe8b0b0, fangs: 'proteroglyph',
@@ -394,9 +394,9 @@ const SPECIES = [
     id: 'seasnake', name: '青环海蛇', en: 'Blue-banded Sea Snake', latin: 'Hydrophis cyanocinctus',
     family: '眼镜蛇科·海蛇亚科 Hydrophiinae', venom: 3, venomText: '剧毒 · 神经/肌肉毒素',
     habitat: 'ocean', length: 15, radius: 0.24, N: 220, vent: 0.88, babyScale: 0.28, paddle: true,
-    profile: curve([[0, .62], [.1, .62], [.35, .8], [.65, 1], [.85, .95], [.9, .88], [.96, .72], [.99, .4], [1, .06]]),
+    profile: curve([[0, .50], [.1, .56], [.35, .8], [.65, 1], [.85, .95], [.9, .88], [.96, .72], [.99, .4], [1, .06]]),
     section: { up: 2.0, lo: 2.2, ridge: 0.1, belly: 1.0 },
-    head: { type: 'elapid', len: 0.45, w: 0.15, top: 0.12, bot: 0.09, eyeZ: 0.64, eyePhi: 0.74, eyeR: 0.028, brow: 0, nostrilPhi: 1.3, scales: 'plates' },
+    head: { shape: 'seasnake', type: 'elapid', len: 0.45, w: 0.15, top: 0.12, bot: 0.09, eyeZ: 0.64, eyePhi: 0.74, eyeR: 0.028, brow: 0, nostrilPhi: 1.3, scales: 'plates' },
     scales: { rows: 41, ventrals: 280, aspect: 1.0, shape: 'granular', keel: 0.2, rough: 0.5, clearcoat: 0.5, irid: 0.05, sV: 0.92, gap: [60, 60, 50], gapMix: 0.4, bump: 1.2 },
     eye: { iris: 0x6a6a50, iris2: 0x303024, pupil: 'round' },
     tongue: 0x2a2a2a, mouth: 0xe6b0b0, fangs: 'proteroglyph',

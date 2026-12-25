@@ -7,14 +7,7 @@
 // ============================================================
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m4 = new THREE.Matrix4();
-const _eul = new THREE.Euler();
-
-const HEAD_TYPES = {
-  viper: { w: curve([[0, .9], [.12, 1], [.3, .93], [.6, .7], [.85, .5], [1, .44]]), t: curve([[0, .78], [.3, .95], [.58, 1], [.8, .8], [1, .55]]), b: curve([[0, 1], [.25, .85], [.7, .55], [1, .36]]) },
-  python: { w: curve([[0, .88], [.15, 1], [.5, .82], [.85, .6], [1, .52]]), t: curve([[0, .84], [.4, 1], [.65, .95], [.9, .72], [1, .58]]), b: curve([[0, 1], [.4, .8], [1, .42]]) },
-  elapid: { w: curve([[0, .95], [.25, 1], [.55, .86], [.85, .64], [1, .52]]), t: curve([[0, .9], [.45, 1], [.8, .86], [1, .62]]), b: curve([[0, 1], [.5, .75], [1, .42]]) },
-  colubrid: { w: curve([[0, .92], [.2, 1], [.55, .8], [.85, .6], [1, .5]]), t: curve([[0, .88], [.5, 1], [.85, .78], [1, .56]]), b: curve([[0, 1], [.5, .72], [1, .4]]) },
-};
+const _eul = new THREE.Euler(), AX = new V3(1, 0, 0);
 
 const ORGANS = [
   { n: '气管', f0: 0.0, f1: 0.2, r: 0.15, ox: 0, oy: 0.45, col: 0xe9dccb },
@@ -35,58 +28,6 @@ const ORGANS = [
   { n: '泄殖腔', f0: 0.98, f1: 1.03, r: 0.36, ox: 0, oy: -0.25, col: 0x8a6d3b },
 ];
 
-// ---------------------------------------------------------------- 头部形状（独立函数，生成头部贴图时也会用到）
-function headDims(sp, scale = 1) {
-  const H = sp.head;
-  const hd = { hl: H.len * scale, hw: H.w * scale, top: H.top * scale, bot: H.bot * scale };
-  hd.mouthY = (hd.bot - hd.top) / 2;
-  hd.zh = hd.hl * 0.04;
-  hd.rn = sp.radius * scale * sp.profile(0);
-  hd.lip = hd.hw * 0.035; hd.th = hd.hw * 0.14;
-  hd.depth = hd.bot - hd.mouthY;
-  return hd;
-}
-const HZ0 = -0.32; // 头部放样起点（伸入颈部，平滑过渡）
-function headSection(sp, hd, z, upper) {
-  const T = HEAD_TYPES[sp.head.type];
-  const q = smoothstep(HZ0, 0.1, z), zc = clamp(z, 0, 1);
-  const zt = upper ? 0.8 : 0.76, zend = upper ? 1 : 0.96;
-  let k = 1;
-  if (z > zt) k = Math.sqrt(Math.max(0, 1 - Math.pow((z - zt) / (zend - zt), 2)));
-  const rn = hd.rn;
-  const w = lerp(rn, hd.hw * T.w(zc), q) * k;
-  const t = lerp(rn - hd.mouthY, hd.top * T.t(zc), q) * Math.pow(k, 0.6);
-  const b = lerp(rn * sp.section.belly + hd.mouthY, hd.bot * T.b(zc), q) * Math.pow(k, 0.8);
-  return { w, t, b };
-}
-function upperPoint(sp, hd, z, phi, out) {
-  const H = sp.head;
-  const { w, t } = headSection(sp, hd, z, true);
-  const nU = 2 / (H.nU || 2.3);
-  const c = Math.cos(phi), s = Math.max(0, Math.sin(phi));
-  let x = w * sgnPow(c, nU), y = hd.mouthY - hd.lip + (t + hd.lip) * Math.pow(s, nU);
-  if (H.brow) {
-    const bz = H.brow * Math.exp(-Math.pow((z - H.eyeZ) / 0.14, 2));
-    const bump = Math.exp(-Math.pow((phi - 0.72) / 0.24, 2)) + Math.exp(-Math.pow((Math.PI - phi - 0.72) / 0.24, 2));
-    x += Math.sign(c) * bz * bump * hd.hw * 0.05;
-    y += bz * bump * hd.top * 0.08;
-  }
-  return out.set(x, y, z * hd.hl);
-}
-// 以弧长归一化的环向 UV，使鳞片在头部各处大小一致
-function ringArcU(pt, M) {
-  const P = []; for (let j = 0; j <= M; j++) P.push(pt(j));
-  const cum = [0]; for (let j = 1; j <= M; j++) cum.push(cum[j - 1] + P[j].distanceTo(P[j - 1]));
-  const L = cum[M] || 1; return cum.map(c => c / L);
-}
-function eyeHX(sp) {
-  const hd = headDims(sp), M = 120, H = sp.head;
-  const us = ringArcU(j => upperPoint(sp, hd, H.eyeZ, Math.PI * j / M, new V3()), M);
-  const f = H.eyePhi / Math.PI * M, j0 = Math.floor(f);
-  const u = lerp(us[j0], us[j0 + 1], f - j0);
-  return 1 - 2 * u;
-}
-
 class Snake {
   constructor(sp, opt = {}) {
     this.sp = sp;
@@ -96,7 +37,8 @@ class Snake {
     this.L = sp.length * this.scale;
     this.R = sp.radius * this.scale;
     this.N = opt.N || sp.N || 240;
-    this.M = this.isBaby ? 16 : 32;
+    this.M = this.isBaby ? 24 : 64;          // 环向分段
+    this.F = this.isBaby ? 1 : 2;             // 脊柱点之间的加密倍数
     this.SEG = this.L / (this.N - 1);
     const N = this.N;
     this.spine = Array.from({ length: N }, () => new V3());
@@ -135,36 +77,44 @@ class Snake {
 
   // ================================================================ 构建：身体
   _buildBody() {
-    const { N, M, sp } = this;
-    const sc = sp.scales;
-    const geo = new THREE.BufferGeometry();
-    const vc = N * (M + 1);
+    const { N, M, F, sp } = this, ring = this.skin.ring;
+    // 环：1 圈藏在头后的衬里 + 沿脊柱加密的放样环
+    const NR = this.NR = (N - 1) * F + 2;
+    const geo = new THREE.BufferGeometry(), W1 = M + 1, vc = NR * W1;
     this.pos = new Float32Array(vc * 3);
-    const uv = new Float32Array(vc * 2);
-    const idx = [];
-    for (let i = 0; i < N - 1; i++) for (let j = 0; j < M; j++) {
-      const a = i * (M + 1) + j, b = a + M + 1, c = a + 1, d = b + 1;
+    const uv = new Float32Array(vc * 2), ar = new Float32Array(vc * 3), idx = [];
+    this.st = new Float32Array(vc).fill(1);
+    for (let i = 0; i < NR - 1; i++) for (let j = 0; j < M; j++) {
+      const a = i * W1 + j, b = a + W1, c = a + 1, d = b + 1;
       idx.push(a, d, b, a, c, d);
     }
-    for (let i = 0; i < N; i++) for (let j = 0; j <= M; j++) {
-      const k = (i * (M + 1) + j) * 2;
-      uv[k] = j / M; uv[k + 1] = i / (N - 1);
+    for (let i = 0; i < NR; i++) {
+      const v = Math.max(0, i - 1) / (NR - 2), b = ring.b(v), db = ring.db(v), r = Math.max(.12, sp.profile(v)) * this.R;
+      for (let j = 0; j <= M; j++) {
+        const k = i * W1 + j;
+        uv[k * 2] = j / M; uv[k * 2 + 1] = v; ar[k * 3] = b; ar[k * 3 + 1] = db; ar[k * 3 + 2] = r;
+      }
     }
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vc * 3), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('aRing', new THREE.BufferAttribute(ar, 3));
+    geo.setAttribute('aSt', new THREE.BufferAttribute(this.st, 1));
     geo.setIndex(idx);
-    this.cj = []; this.sj = [];
-    for (let j = 0; j <= M; j++) { const th = -Math.PI / 2 + TAU * j / M; this.cj.push(Math.cos(th)); this.sj.push(Math.sin(th)); }
+    // 单位截面：按弧长等分环向顶点，鳞片在背、侧、腹各处宽窄一致
+    this.cx = new Float32Array(W1); this.cyU = new Float32Array(W1); this.cyL = new Float32Array(W1);
+    const up = bodyHalf(sp, 1, 1, true, M / 2), lo = bodyHalf(sp, 1, 1, false, M / 2);
+    for (let j = 0; j <= M; j++) {
+      const q = j / M * 4, p = q < 1 ? lo[M / 4 + j] : q <= 3 ? up[j - M / 4] : lo[j - 3 * M / 4];
+      this.cx[j] = p[0]; if (q < 1 || q > 3) this.cyL[j] = p[1]; else this.cyU[j] = p[1];
+    }
+    // 脊棱从颈部向后逐渐隆起（枕部是圆的）
+    this.cyR = new Float32Array(W1); if (sp.section.ridge) for (let j = M / 4; j <= 3 * M / 4; j++) this.cyR[j] = sp.section.ridge * Math.pow(Math.max(0, 1 - Math.abs(this.cx[j]) * 2.2), 2);
+    // 肌肉的细微起伏，避免“吹制管子”般的完美圆柱
+    this.lump = new Float32Array(NR);
+    for (let i = 0; i < NR; i++) { const v = i / NR; this.lump[i] = 1 + (vnoise(v * 46, 1.3, 5) - .5) * .035 + (vnoise(v * 120, 4.1, 6) - .5) * .014; }
 
-    this.skinMat = new THREE.MeshPhysicalMaterial({
-      map: this.skin.map, normalMap: this.skin.normal, roughnessMap: this.skin.rough, roughness: 1, metalness: 0,
-      normalScale: new THREE.Vector2(1, 1),
-      clearcoat: sc.clearcoat, clearcoatRoughness: 0.28,
-      iridescence: sc.irid, iridescenceIOR: 1.5, iridescenceThicknessRange: [260, 420],
-      sheen: 0.15, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffffff),
-      envMapIntensity: 0.9,
-    });
+    this.skinMat = bodyMaterial(sp, this.skin, this.scale);
     this.bodyGeo = geo;
     this.body = new THREE.Mesh(geo, this.skinMat);
     this.body.castShadow = true; this.body.receiveShadow = true; this.body.frustumCulled = false;
@@ -172,63 +122,44 @@ class Snake {
   }
 
   // ================================================================ 构建：头部
-  _headSection(z, upper) { return headSection(this.sp, this.hd, z, upper); }
-  _upperPoint(z, phi, out) { return upperPoint(this.sp, this.hd, z, phi, out); }
+  /** 唇线内缘上的点（上颌组坐标） */
+  _lipAt(z, upper) {
+    const J = upper ? this.jawU : this.jawL, p = J.surf(upper ? 1 : -1, z);
+    return new V3(Math.abs(p.x), p.y - this.hd.mouthY, p.z - this.hd.zh);
+  }
 
-  _buildJawGeo(upper) {
-    const hd = this.hd;
-    const NZ = this.isBaby ? 20 : 50, NN = this.isBaby ? 4 : 8, M = this.isBaby ? 14 : 32, K = 10;
-    const ZS = -0.03;                  // 此前为“颈部段”：直接使用身体材质与身体 UV，保证与躯干无缝衔接
-    const ring = M + 1 + K + 1;
-    const nL = 2 / 2.4;
-    const zEnd = upper ? 1 : 0.96;
-    const pos = [], uv = [], neckFlag = [];
-    const p = new V3();
-    const zs = [];
-    for (let i = 0; i <= NN; i++) zs.push([HZ0 + (ZS - HZ0) * i / NN, true]);
-    for (let i = 0; i <= NZ; i++) zs.push([ZS + (zEnd - ZS) * (1 - Math.pow(1 - i / NZ, 1.35)), false]);
-    for (const [z, neck] of zs) {
-      neckFlag.push(neck);
-      const { w, t, b } = this._headSection(z, upper);
-      const vv = neck ? Math.max(0, -z * hd.hl / this.L) : (z - HZ0) / (1 - HZ0);
-      const pt = upper
-        ? (j => this._upperPoint(z, Math.PI * j / M, new V3()).sub(new V3(0, hd.mouthY, hd.zh)))
-        : (j => { const phi = Math.PI + Math.PI * j / M, c = Math.cos(phi), s = Math.sin(phi); return new V3(w * 0.9 * sgnPow(c, nL), -b * Math.pow(Math.max(0, -s), nL), z * hd.hl - hd.zh); });
-      const us = ringArcU(pt, M);
-      for (let j = 0; j <= M; j++) {
-        const q = pt(j); pos.push(q.x, q.y, q.z);
-        uv.push(neck ? (upper ? 0.75 : 0.25) - 0.5 * us[j] : us[j], vv);
-      }
+  _jawMesh(J, upper) {
+    const { NU, NV, P } = J, W1 = NU + 1, n = W1 * (NV + 1), hd = this.hd;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx = [];
+    for (let i = 0; i < n; i++) { pos[i * 3] = P[i * 3]; pos[i * 3 + 1] = P[i * 3 + 1] - hd.mouthY; pos[i * 3 + 2] = P[i * 3 + 2] - hd.zh; uv[i * 2] = (i % W1) / NU; uv[i * 2 + 1] = Math.floor(i / W1) / NV; }
+    for (let i = 0; i < NV; i++) for (let j = 0; j < NU; j++) { const a = i * W1 + j, b = a + 1, c = a + W1, d = c + 1; idx.push(a, d, c, a, b, d); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
+    gridNormals(pos, nor, W1, NV + 1, false);
+    return g;
+  }
+
+  // 口腔内壁：唇缘 → 牙龈嵴 → 腭穹（上）/ 口底（下）
+  _liningGeo(J, upper) {
+    const { NU, NV, P } = J, hd = this.hd, K = this.isBaby ? 10 : 28, W1 = K + 1, W0 = NU + 1, hs = headShape(this.sp);
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= NV; i++) {
+      const a = (i * W0 + NU) * 3, b = i * W0 * 3, z = tToZ(hs, i / NV).z;    // 外表面该环的末端 → 起点
+      const x0 = P[a], x1 = P[b], y = (P[a + 1] + P[b + 1]) / 2 - hd.mouthY, zz = P[a + 2] - hd.zh, w = Math.abs(x1 - x0) / 2;
+      const thick = Math.abs(P[(i * W0 + NU / 2) * 3 + 1] - (P[a + 1] + P[b + 1]) / 2); // 该截面的实际厚度：内壁不得穿出外表
+      const dep = Math.min(w * .9, (upper ? hd.top : hd.bot) * .42, thick * .55) * smoothstep(0, .12, z);
       for (let k = 0; k <= K; k++) {
-        if (upper) {
-          const fx = -1 + 2 * k / K, wi = Math.max(0, w - hd.th);
-          pos.push(fx * wi, t * 0.18 * (1 - fx * fx) + hd.lip * 0.2, z * hd.hl - hd.zh);
-        } else {
-          const fx = 1 - 2 * k / K, wi = Math.max(0, w * 0.9 - hd.th);
-          pos.push(fx * wi, -hd.lip * 0.5 - b * 0.22 * (1 - fx * fx), z * hd.hl - hd.zh);
-        }
-        uv.push(0, 0);
+        const f = -1 + 2 * k / K, af = Math.abs(f), fx = Math.sign(f) * Math.pow(af, .85);
+        const vault = Math.pow(Math.max(0, 1 - Math.pow(af, 2.6)), .8), gum = Math.exp(-(((af - .84) / .07) ** 2)) * .30 + (upper ? Math.exp(-(((af - .42) / .06) ** 2)) * .30 : 0);
+        const mid = upper ? Math.exp(-((f / .07) ** 2)) * .18 : -Math.exp(-((f / .16) ** 2)) * .28;
+        const d = af > .999 ? 0 : Math.max(w * .012, dep * (vault * .85 + .10 - gum + mid)); // 牙龈嵴不越过唇线，闭嘴时不外露
+        pos.push(lerp(x0, x1, (fx + 1) / 2), y + (upper ? d : -d), zz - (af < .999 ? w * .015 : 0)); uv.push((f + 1) / 2, z);
       }
     }
-    const skinIdx = [], mouthIdx = [], neckIdx = [];
-    for (let i = 0; i < zs.length - 1; i++) {
-      if (neckFlag[i] !== neckFlag[i + 1]) continue;   // 两段在分界处各自独立（重复一圈顶点）
-      for (let a = 0; a < ring; a++) {
-        const b2 = (a + 1) % ring;
-        const v00 = i * ring + a, v01 = i * ring + b2, v10 = (i + 1) * ring + a, v11 = (i + 1) * ring + b2;
-        const arr = a < M ? (neckFlag[i] ? neckIdx : skinIdx) : mouthIdx;
-        arr.push(v00, v11, v10, v00, v01, v11);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(skinIdx.concat(mouthIdx, neckIdx));
-    geo.addGroup(0, skinIdx.length, 0);
-    geo.addGroup(skinIdx.length, mouthIdx.length, 1);
-    geo.addGroup(skinIdx.length + mouthIdx.length, neckIdx.length, 2);
-    geo.computeVertexNormals();
-    return geo;
+    for (let i = 0; i < NV; i++) for (let k = 0; k < K; k++) { const a = i * W1 + k, b = a + 1, c = a + W1, d = c + 1; idx.push(a, d, c, a, b, d); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
   }
 
   _buildHead() {
@@ -243,91 +174,63 @@ class Snake {
     head.add(upper, lower);
     this.group.add(head);
 
-    const mk = tex => new THREE.MeshPhysicalMaterial({
-      map: tex.map, normalMap: tex.normal, roughness: sc.rough * 0.9, metalness: 0,
-      clearcoat: sc.clearcoat, clearcoatRoughness: 0.25, iridescence: sc.irid * 0.8, iridescenceIOR: 1.8,
-      iridescenceThicknessRange: [180, 520], envMapIntensity: 0.9,
-    });
-    this.headMat = mk(this.skin.upper);
-    this.jawMat = mk(this.skin.lower);
-    this.mouthMat = new THREE.MeshPhysicalMaterial({ color: sp.mouth, roughness: 0.38, clearcoat: 0.6, side: THREE.DoubleSide });
-    this.upperMesh = new THREE.Mesh(this._buildJawGeo(true), [this.headMat, this.mouthMat, this.skinMat]);
-    this.lowerMesh = new THREE.Mesh(this._buildJawGeo(false), [this.jawMat, this.mouthMat, this.skinMat]);
+    const adult = !this.isBaby && s === 1;
+    this.jawU = adult ? this.skin.model.up : sculptJaw(sp, hd, true, this.isBaby ? 48 : 96, this.isBaby ? 56 : 110);
+    this.jawL = adult ? this.skin.model.lo : sculptJaw(sp, hd, false, this.isBaby ? 36 : 72, this.isBaby ? 44 : 90);
+    this.headMat = headMaterial(sp, this.skin.upper, hd.hl);
+    this.jawMat = headMaterial(sp, this.skin.lower, hd.hl);
+    this.mouthMat = mouthMaterial(sp);
+    this.upperMesh = new THREE.Mesh(this._jawMesh(this.jawU, true), this.headMat);
+    this.lowerMesh = new THREE.Mesh(this._jawMesh(this.jawL, false), this.jawMat);
+    this.palate = new THREE.Mesh(this._liningGeo(this.jawU, true), this.mouthMat);
+    this.mouthFloor = new THREE.Mesh(this._liningGeo(this.jawL, false), this.mouthMat);
+    for (const m of [this.headMat, this.jawMat]) m.shadowSide = THREE.DoubleSide;
     for (const m of [this.upperMesh, this.lowerMesh]) { m.castShadow = true; m.receiveShadow = true; }
-    upper.add(this.upperMesh); lower.add(this.lowerMesh);
+    upper.add(this.upperMesh, this.palate); lower.add(this.lowerMesh, this.mouthFloor);
+    // 头后截面轮廓：身体的第一圈与它逐点重合，颈部无接缝
+    const M = this.M, rim = this.rim = [];
+    for (let j = 0; j <= M; j++) {
+      const q = j / M * 4, up = q >= 1 && q <= 3, J = up ? this.jawU : this.jawL, u = up ? (j - M / 4) / (M / 2) : ((j < M / 4 ? j + M : j) - 3 * M / 4) / (M / 2);
+      const k = Math.round(u * J.NU), f = u * J.NU, a = Math.min(J.NU - 1, Math.floor(f)), t = f - a, p = new V3();
+      p.set(...[0, 1, 2].map(d => lerp(J.P[a * 3 + d], J.P[(a + 1) * 3 + d], t))); p.x *= -1; p.y -= hd.mouthY; p.z -= hd.zh; // 身体标架的 X 轴与头部左右相反
+      rim.push({ up, p });
+    }
+    this._jawRest = [this.lowerMesh, this.mouthFloor].map(m => ({ g: m.geometry, p: m.geometry.attributes.position.array.slice(), n: m.geometry.attributes.normal.array.slice() })); this._jawA = 0;
+    if (!this.isBaby) this._buildCheeks();
     this.skinMats = [this.skinMat, this.headMat, this.jawMat];
 
     const toU = v => v.set(v.x, v.y - hd.mouthY, v.z - hd.zh); // 头部坐标 → 上颌组坐标
     const dark = new THREE.MeshStandardMaterial({ color: 0x0b0806, roughness: 0.6 });
 
-    // ---- 眼 ----
+    // ---- 眼：角膜 + 折射虹膜（见 skinshader.js），嵌在雕刻出的眼窝里 ----
     const eyeR = H.eyeR * s;
-    const irisMat = new THREE.MeshPhysicalMaterial({ map: this.skin.iris, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.45 });
-    const pupilMat = new THREE.MeshPhysicalMaterial({ color: 0x020202, roughness: 0.1, clearcoat: 1 });
-    this.specMat = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, envMapIntensity: 0.8 });
-    this.cloudMat = new THREE.MeshPhysicalMaterial({ color: 0x9fb6cc, roughness: 0.5, transparent: true, opacity: 0, depthWrite: false });
-    const ringCol = mulC(sp.headCol(0.62, H.eyeZ, sp._eye), 0.8);
-    const ringMat = new THREE.MeshStandardMaterial({ color: toHex(ringCol), roughness: 0.5 });
-    this.pupils = [];
-    const eyeGeo = new THREE.SphereGeometry(eyeR, 28, 20);
+    this.eyeMat = eyeMaterial(sp);
+    const eyeGeo = new THREE.SphereGeometry(eyeR, this.isBaby ? 16 : 40, this.isBaby ? 12 : 28);
+    const E = this.jawU.feats[0], e = this.jawU.eye, pA = this.jawU.at(e.hx + .06, e.hz), pB = this.jawU.at(e.hx - .06, e.hz), pC = this.jawU.at(e.hx, e.hz - .05), pD = this.jawU.at(e.hx, e.hz + .05);
+    const nE = new V3().crossVectors(pB.sub(pA), pD.sub(pC)).normalize(); if (nE.x < 0) nE.negate();
     for (const side of [1, -1]) {
-      const p = this._upperPoint(H.eyeZ, H.eyePhi, new V3());
-      p.x *= side;
-      const n = new V3(Math.cos(H.eyePhi) * side, Math.sin(H.eyePhi) * 0.7, 0.28).normalize();
-      const center = p.clone().addScaledVector(n, -eyeR * 0.5);
-      const d = n.clone().add(new V3(0, 0.05, 0.18)).normalize();
-      toU(center);
-      const ball = new THREE.Mesh(eyeGeo, irisMat);
-      ball.position.copy(center);
-      ball.quaternion.setFromUnitVectors(new V3(0, 1, 0), d);
-      upper.add(ball);
-      const yA = new V3(0, 1, 0).addScaledVector(d, -d.y).normalize();
-      const xA = new V3().crossVectors(yA, d);
-      const pg = new THREE.Group();
-      pg.position.copy(center);
-      pg.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, d));
-      upper.add(pg);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 20, 14), pupilMat);
-      pupil.position.z = eyeR * 0.93;
-      pg.add(pupil);
-      this.pupils.push(pupil);
-      const cloud = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 1.09, 20, 14), this.cloudMat);
-      cloud.position.copy(center); upper.add(cloud);
-      if (!this.isBaby) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(eyeR * 1.02, eyeR * 0.17, 8, 28), ringMat);
-        ring.position.z = eyeR * 0.3;
-        pg.add(ring);
-      }
+      const n = nE.clone(); n.x *= side; const center = E.p.clone(); center.x *= side;
+      center.addScaledVector(n, -eyeR * .50); toU(center);
+      const d = n.clone().add(new V3(0, .02, .12)).normalize();
+      const yA = new V3(0, 1, 0).addScaledVector(d, -d.y).normalize(), xA = new V3().crossVectors(yA, d);
+      const ball = new THREE.Mesh(eyeGeo, this.eyeMat);
+      ball.position.copy(center); ball.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, d));
+      ball.receiveShadow = true; upper.add(ball);
     }
 
     if (this.isBaby) { this._buildTongue(); return; }
 
-    // ---- 鼻孔 ----
-    const nosR = hd.hw * 0.05;
-    const sunk = (z, phi, r, sx, sy, depth = 0.55) => {
-      for (const side of [1, -1]) {
-        const p = this._upperPoint(z, phi, new V3()); p.x *= side;
-        const n = new V3(Math.cos(phi) * side, Math.sin(phi), 0.15).normalize();
-        p.addScaledVector(n, -r * depth); toU(p);
-        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), dark);
-        m.scale.set(sx, sy, 1); m.position.copy(p); m.quaternion.setFromUnitVectors(new V3(0, 0, 1), n); upper.add(m);
-      }
-    };
-    sunk(0.91, H.nostrilPhi, nosR, 0.8, 1.1);
-    // ---- 颊窝（蝮亚科） ----
-    if (H.lorealPit) sunk(0.79, H.eyePhi * 0.5, hd.hw * 0.07, 0.8, 1.0, 0.6);
-    // ---- 唇窝（蟒） ----
-    if (H.labialPits) for (const z of [0.5, 0.6, 0.7, 0.8, 0.88]) sunk(z, 0.1, hd.hw * 0.045, 0.55, 1.3, 0.6);
     // ---- 角（角响尾蛇的眶上鳞角） ----
-    if (H.horns) {
-      const hornMat = this.headMat.clone(); hornMat.map = null; hornMat.normalMap = null; hornMat.color = new THREE.Color(0xc9b28a);
+    if (H.horns) { // 眶上鳞竖起成角：扁平、微弯、由大渐尖
+      const hc = mulC(sp.headCol(.3, H.eyeZ, sp._eye), .92);
+      const hornMat = new THREE.MeshPhysicalMaterial({ color: toHex(hc), roughness: .62, clearcoat: .15 });
+      const hg = new THREE.ConeGeometry(eyeR * 1.05, eyeR * 2.0, 24, 10); hg.translate(0, eyeR * .45, 0);
+      const pa = hg.attributes.position; for (let i = 0; i < pa.count; i++) { const y = Math.max(0, pa.getY(i) / (eyeR * 1.62)), rr = 1 + .25 * y * (1 - y) * 4 * .5; pa.setX(i, pa.getX(i) * .62 * rr); pa.setZ(i, pa.getZ(i) * 1.15 * rr - eyeR * .55 * y * y); }
+      hg.computeVertexNormals();
       for (const side of [1, -1]) {
-        const p = this._upperPoint(H.eyeZ - 0.02, 1.05, new V3()); p.x *= side; toU(p);
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(eyeR * 0.75, eyeR * 2.6, 12), hornMat);
-        horn.position.copy(p); horn.position.y += eyeR * 0.9;
-        horn.rotation.set(-0.45, 0, -side * 0.35);
-        horn.castShadow = true;
-        upper.add(horn);
+        const p = this.jawU.surf(sp._eye.hx - .15, H.eyeZ - .01); p.x *= side; toU(p);
+        const horn = new THREE.Mesh(hg, hornMat); horn.position.copy(p); horn.rotation.set(-.10, 0, -side * .55);
+        horn.castShadow = horn.receiveShadow = true; upper.add(horn);
       }
     }
 
@@ -336,103 +239,135 @@ class Snake {
     this._buildHeadAnatomy();
   }
 
+  // 嘴角的弹性皮膜：张口时在上下唇之间撑开
+  _buildCheeks() {
+    const R = this.chR = 14, C = this.chC = 8, n = (R + 1) * (C + 1), idx = [];
+    const g = this.cheekGeo = new THREE.BufferGeometry(); this.cheekPos = new Float32Array(n * 2 * 3);
+    for (let s = 0; s < 2; s++) for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const a = s * n + r * (C + 1) + c; idx.push(a, a + 1, a + C + 1, a + 1, a + C + 2, a + C + 1); }
+    const uv = new Float32Array(n * 4); for (let i = 0; i < n * 2; i++) { uv[i * 2] = (i % (C + 1)) / C; uv[i * 2 + 1] = .3; }
+    g.setAttribute('position', new THREE.BufferAttribute(this.cheekPos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+    this.cheeks = new THREE.Mesh(g, this.mouthMat); this.cheeks.visible = false; this.cheeks.frustumCulled = false; this.head.add(this.cheeks);
+    this.cheekLip = []; for (let r = 0; r <= R; r++) { const z = .015 + .33 * r / R; this.cheekLip.push([this._lipAt(z, true), this._lipAt(z, false)]); }
+    const th = this.throat = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a0f10, roughness: .6, side: THREE.DoubleSide }));
+    th.rotation.x = -Math.PI / 2; th.scale.set(this.hd.rn * .84, this.hd.rn * .4, this.hd.rn * .74); th.position.set(0, 0, this.hd.hl * .07); this.head.add(th);
+  }
+  // 下颌绕颌关节张开：关节附近的皮肤只跟着转一部分（渐变弯折），与颈部始终相连
+  _jawLag(z) { return 1 - smoothstep(0, .26, z / this.hd.hl + .05); }
+  _bendJaw(th) {
+    if (Math.abs(th - this._jawA) < 1e-3) return; this._jawA = th;
+    for (const { g, p, n } of this._jawRest) {
+      const P = g.attributes.position.array, Q = g.attributes.normal.array;
+      for (let i = 0; i < p.length; i += 3) {
+        const a = -th * this._jawLag(p[i + 2]); if (a > -1e-5 && a < 1e-5) { P[i + 1] = p[i + 1]; P[i + 2] = p[i + 2]; Q[i + 1] = n[i + 1]; Q[i + 2] = n[i + 2]; continue; }
+        const c = Math.cos(a), s = Math.sin(a); P[i + 1] = p[i + 1] * c - p[i + 2] * s; P[i + 2] = p[i + 1] * s + p[i + 2] * c; Q[i + 1] = n[i + 1] * c - n[i + 2] * s; Q[i + 2] = n[i + 1] * s + n[i + 2] * c;
+      }
+      g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+    }
+  }
+  _updateCheeks() {
+    const on = this.gape > .02 || this.headStretch > .02; this.cheeks.visible = on; if (!on) return;
+    const R = this.chR, C = this.chC, P = this.cheekPos; this.upper.updateMatrix(); this.lower.updateMatrix();
+    let k = 0; const u = new V3(), l = new V3(), p = new V3();
+    for (const s of [1, -1]) for (let r = 0; r <= R; r++) {
+      u.copy(this.cheekLip[r][0]); l.copy(this.cheekLip[r][1]); u.x *= s; l.x *= s; l.applyAxisAngle(AX, -this._jawA * this._jawLag(l.z)); u.applyMatrix4(this.upper.matrix); l.applyMatrix4(this.lower.matrix);
+      const f = r / R, gap = u.distanceTo(l);
+      for (let c = 0; c <= C; c++) { const t = c / C, m = 4 * t * (1 - t); p.lerpVectors(u, l, t); p.z -= gap * .52 * m * f; p.x *= 1 - .16 * m * f; P[k++] = p.x; P[k++] = p.y; P[k++] = p.z; }
+    }
+    this.cheekGeo.attributes.position.needsUpdate = true; this.cheekGeo.computeVertexNormals();
+  }
+
   _buildTeeth() {
     const sp = this.sp, hd = this.hd;
-    const toothMat = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.35 });
-    const teeth = (z0, z1, n, inset, len, upper, rake) => {
-      const g = new THREE.ConeGeometry(len * 0.22, len, 6);
-      g.rotateX(Math.PI); g.translate(0, -len / 2, 0);
-      const im = new THREE.InstancedMesh(g, toothMat, n * 2);
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-      let k = 0;
-      for (const side of [1, -1]) for (let i = 0; i < n; i++) {
-        const z = lerp(z0, z1, i / (n - 1));
-        const { w } = this._headSection(z, upper);
-        const x = side * Math.max(0, (upper ? w : w * 0.9) - hd.th * inset);
-        const y = upper ? hd.lip * 0.1 : -hd.lip * 0.3;
-        e.set(upper ? rake : Math.PI - rake, 0, 0);
-        q.setFromEuler(e);
-        m.compose(new V3(x, y, z * hd.hl - hd.zh), q, new V3(1, 1, 1));
-        im.setMatrixAt(k++, m);
-      }
-      (upper ? this.upper : this.lower).add(im);
+    const toothMat = new THREE.MeshPhysicalMaterial({ color: 0xf6f0e0, roughness: 0.28, clearcoat: .6, clearcoatRoughness: .15 });
+    // 向后弯曲的钩状齿
+    const hook = (len, r, bend, seg = 10) => {
+      const g = new THREE.CylinderGeometry(r * .04, r, len, seg, 10); g.rotateX(Math.PI); g.translate(0, -len / 2, 0);
+      const pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const y = -pa.getY(i) / len; pa.setZ(i, pa.getZ(i) - y * y * len * bend); }
+      g.computeVertexNormals(); return g;
     };
-    const tl = hd.hw * 0.12;
+    const teeth = (z0, z1, n, inset, len, upper) => {
+      const im = new THREE.InstancedMesh(hook(len, len * .17, .55), toothMat, n * 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let k = 0;
+      for (const side of [1, -1]) for (let i = 0; i < n; i++) {
+        const f = n > 1 ? i / (n - 1) : 0, z = lerp(z0, z1, f), l = this._lipAt(z, upper), sz = lerp(.75, 1.1, f) * (.9 + .2 * hash2(i, side + 2, 5));
+        e.set(upper ? -.15 : Math.PI + .15, 0, (upper ? 1 : -1) * side * -.12); q.setFromEuler(e);
+        m.compose(new V3(side * l.x * inset, l.y + (upper ? .3 : -.3) * len, l.z), q, new V3(1, sz, upper ? 1 : -1)); im.setMatrixAt(k++, m);
+      }
+      im.castShadow = true; (upper ? this.upper : this.lower).add(im); (this.teeth ||= []).push(im);
+    };
+    const tl = hd.hw * 0.2;
     if (sp.fangs === 'aglyph') {
-      teeth(0.3, 0.93, 14, 1.2, tl, true, 0.5);
-      teeth(0.35, 0.85, 10, 3.2, tl * 0.8, true, 0.5);
-      teeth(0.25, 0.9, 14, 1.4, tl, false, 0.5);
+      teeth(0.28, 0.95, 17, .84, tl, true); teeth(0.3, 0.85, 13, .42, tl * 0.8, true); teeth(0.25, 0.94, 17, .84, tl, false);
     } else {
-      teeth(0.3, 0.7, 6, 1.4, tl * 0.6, true, 0.4);
-      teeth(0.25, 0.85, 10, 1.4, tl * 0.7, false, 0.4);
+      teeth(0.3, 0.8, 9, .42, tl * 0.65, true); teeth(0.25, 0.9, 13, .84, tl * 0.65, false);
     }
-    // 毒牙
+    // 毒牙 + 牙鞘
     this.fangPivots = [];
     if (sp.fangs === 'solenoglyph' || sp.fangs === 'proteroglyph') {
-      const hinged = sp.fangs === 'solenoglyph';
-      const len = hinged ? hd.bot * 1.05 : hd.bot * 0.42;
-      const g = new THREE.ConeGeometry(len * 0.12, len, 10, 4);
-      g.rotateX(Math.PI);
-      // 略向后弯曲
-      const pa = g.attributes.position;
-      for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); pa.setZ(i, pa.getZ(i) - Math.pow((len / 2 - y) / len, 2) * len * 0.25); }
-      g.translate(0, -len / 2, 0); g.computeVertexNormals();
-      const fangMat = new THREE.MeshPhysicalMaterial({ color: 0xfbf8ee, roughness: 0.15, clearcoat: 1 });
+      const hinged = sp.fangs === 'solenoglyph', len = hinged ? hd.hl * .27 : hd.hl * .10;
+      const g = hook(len, len * (hinged ? .085 : .15), hinged ? .30 : .2, 18);
+      const fangMat = new THREE.MeshPhysicalMaterial({ color: 0xfdf8ea, roughness: 0.12, clearcoat: 1, clearcoatRoughness: .05 });
+      const sg = new THREE.SphereGeometry(1, 20, 14);
       for (const side of [1, -1]) {
-        const z = 0.84, { w } = this._headSection(z, true);
-        const piv = new THREE.Group();
-        piv.position.set(side * (w - hd.th * 1.3), hd.lip * 0.5, z * hd.hl - hd.zh);
-        const f = new THREE.Mesh(g, fangMat);
-        piv.add(f);
-        this.upper.add(piv);
-        this.fangPivots.push(piv);
+        const l = this._lipAt(hinged ? .82 : .86, true), piv = new THREE.Group();
+        piv.position.set(side * l.x * (hinged ? .66 : .72), l.y + hd.hl * .015, l.z);
+        const f = new THREE.Mesh(g, fangMat); f.castShadow = true; piv.add(f);
+        const sheath = new THREE.Mesh(sg, this.mouthMat); sheath.scale.set(len * .20, len * .30, len * .22); sheath.position.set(0, -len * .10, -len * .02); piv.add(sheath); (this.sheaths ||= []).push(sheath);
+        this.upper.add(piv); this.fangPivots.push(piv); (this.teeth ||= []).push(piv);
       }
       this.fangHinged = hinged;
     }
-    // 声门（吞咽时伸出以保持呼吸）
-    const gl = new THREE.Mesh(new THREE.CylinderGeometry(hd.hw * 0.07, hd.hw * 0.09, hd.hl * 0.18, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xd07f7f, roughness: 0.5, side: THREE.DoubleSide }));
-    gl.rotation.x = Math.PI / 2;
-    gl.position.set(0, -hd.lip * 0.2, 0.62 * hd.hl - hd.zh);
-    this.glottisMesh = gl;
-    this.lower.add(gl);
+    // 声门（吞咽时伸出以保持呼吸）与舌鞘
+    const gl = new THREE.Mesh(new THREE.CylinderGeometry(hd.hw * 0.07, hd.hw * 0.10, hd.hl * 0.2, 18, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xd88a86, roughness: 0.35, clearcoat: .8, side: THREE.DoubleSide }));
+    gl.rotation.x = Math.PI / 2; gl.position.set(0, this._lipAt(.62, false).y - hd.bot * .10, 0.62 * hd.hl - hd.zh);
+    this.glottisMesh = gl; this.lower.add(gl);
   }
 
   _buildTongue() {
     const hd = this.hd;
-    this.tongue = new TongueMesh(hd.hl * 0.95, hd.hw * 0.055, this.sp.tongue);
-    this.tongue.exit.set(0, -hd.lip * 0.6, hd.hl * 0.985 - hd.zh);
+    this.tongue = new TongueMesh(hd.hl * 0.95, hd.hw * 0.05, this.sp.tongue);
+    const l = this.jawU.surf(1, .995); this.tongue.exit.set(0, l.y - hd.mouthY + hd.hw * .012, hd.hl * 0.975 - hd.zh);
     this.upper.add(this.tongue.mesh);
   }
 
   // 头骨、毒腺、犁鼻器（透视视图可见）
   _buildHeadAnatomy() {
     const hd = this.hd, sp = this.sp, H = sp.head;
-    const bone = new THREE.MeshStandardMaterial({ color: 0xeee6d4, roughness: 0.55 });
-    const skull = this.skull = new THREE.Group();
-    const box = (sx, sy, sz, x, y, z, rx = 0, ry = 0, parent = skull) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), bone);
-      m.position.set(x, y, z); m.rotation.set(rx, ry, 0); parent.add(m); return m;
+    const bone = new THREE.MeshPhysicalMaterial({ color: 0xe9dcc0, roughness: 0.48, clearcoat: .25, emissive: 0x6a5c44, emissiveIntensity: .35 });
+    const skull = this.skull = new THREE.Group(), mand = this.mandible = new THREE.Group(), vip = H.type === 'viper';
+    const { hw, hl, top, bot } = hd, T = (x, y, z) => new V3(x * hw, y, z * hl - hd.zh), t = top - hd.mouthY, b = bot + hd.mouthY;
+    // 骨片：沿曲线变径的扁管 [点, 半径] …，flat = 上下压扁程度
+    const bar = (parent, pts, flat = 1, seg = 28) => {
+      const c = new THREE.CatmullRomCurve3(pts.map(p => p[0]), false, 'centripetal'), RS = 12, pos = [], idx = [], n = pts.length - 1, f = c.computeFrenetFrames(1, false), up = new V3(), side = new V3();
+      for (let k = 0; k <= seg; k++) {
+        const u = k / seg, p = c.getPoint(u), tg = c.getTangent(u), q = Math.min(n - 1, Math.floor(u * n)), r = lerp(pts[q][1], pts[q + 1][1], smoothstep(0, 1, u * n - q)) * hw * (k === 0 || k === seg ? .35 : 1);
+        up.set(0, 1, 0).addScaledVector(tg, -tg.y).normalize(); side.crossVectors(up, tg);
+        for (let a = 0; a < RS; a++) { const w = a / RS * TAU; pos.push(p.x + (side.x * Math.cos(w) + up.x * Math.sin(w) * flat) * r, p.y + (side.y * Math.cos(w) + up.y * Math.sin(w) * flat) * r, p.z + (side.z * Math.cos(w) + up.z * Math.sin(w) * flat) * r); }
+        if (k) for (let a = 0; a < RS; a++) { const A = (k - 1) * RS + a, B = (k - 1) * RS + (a + 1) % RS; idx.push(A, A + RS, B, B, A + RS, B + RS); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, bone); m.castShadow = true; parent.add(m); return m;
     };
-    const Z = z => z * hd.hl - hd.zh;
-    const brain = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), bone);
-    brain.scale.set(hd.hw * 0.45, hd.top * 0.5, hd.hl * 0.26); brain.position.set(0, hd.top * 0.42, Z(0.3));
-    skull.add(brain);
-    box(hd.hw * 0.3, hd.top * 0.12, hd.hl * 0.34, 0, hd.top * 0.62, Z(0.7));      // 鼻骨/额骨
+    const eyZ = H.eyeZ, wE = this._lipAt(eyZ, true).x / hw, wF = this._lipAt(.9, true).x / hw;
+    bar(skull, [[T(0, t * .42, .03), .15], [T(0, t * .50, .14), .30], [T(0, t * .55, .30), .33], [T(0, t * .58, .44), .22], [T(0, t * .62, eyZ - .06), .16]], .82);   // 脑颅
+    bar(skull, [[T(0, t * .78, .10), .035], [T(0, t * .86, .28), .05], [T(0, t * .82, .44), .03]], 1.2);                                                       // 顶嵴
     for (const s of [1, -1]) {
-      const { w } = this._headSection(0.6, true);
-      box(hd.hw * 0.08, hd.top * 0.1, hd.hl * 0.6, s * (w - hd.th), hd.lip, Z(0.6));  // 上颌骨
-      box(hd.hw * 0.07, hd.top * 0.08, hd.hl * 0.5, s * w * 0.35, hd.top * 0.1, Z(0.45)); // 腭骨/翼骨
-      box(hd.hw * 0.08, hd.top * 0.7, hd.hw * 0.08, s * hd.hw * 0.8, hd.top * 0.05, Z(0.02), 0.5, 0); // 方骨
+      const S = (x, y, z) => T(x * s, y, z);
+      bar(skull, [[S(.07, t * .66, eyZ - .10), .08], [S(.11, t * .72, eyZ), .10], [S(.08, t * .62, eyZ + .12), .07]], .5);                                     // 额骨
+      bar(skull, [[S(.05, t * .58, eyZ + .10), .07], [S(.09, t * .52, .84), .08], [S(.06, t * .30, .95), .04]], .5);                                            // 鼻骨
+      bar(skull, [[S(.12, t * .70, eyZ - .07), .04], [S(wE * .74, t * .52, eyZ - .10), .032], [S(wE * .80, t * .20, eyZ - .08), .025]], 1);                      // 眶后骨
+      bar(skull, [[S(.12, t * .66, eyZ + .08), .05], [S(wE * .60, t * .46, eyZ + .11), .06], [S(wE * .74, t * .14, eyZ + .10), .04]], .9);                       // 前额骨
+      bar(skull, [[S(0, hd.lip, .965), .045], [S(wF * .45, hd.lip, .945), .04]], .8);                                                                           // 前颌骨
+      if (vip) bar(skull, [[S(wF * .72, t * .30, .83), .11], [S(wF * .74, t * .12, .84), .12], [S(wF * .72, hd.lip, .845), .07]], 1);                          // 蝰蛇：短而可转动的上颌骨
+      else bar(skull, [[S(wF * .74, t * .06, .93), .045], [S(wE * .84, t * .07, eyZ + .06), .065], [S(wE * .92, t * .06, .40), .05], [S(.80, t * .05, .28), .025]], .9);
+      bar(skull, [[S(vip ? wF * .70 : wE * .8, t * .10, vip ? .80 : .42), .04], [S(.62, t * .08, .40), .05], [S(.52, t * .02, .30), .04]], .6);                 // 外翼骨
+      bar(skull, [[S(.20, t * .08, .88), .035], [S(.26, t * .07, eyZ), .05], [S(.42, t * .05, .34), .06], [S(.66, t * .02, .06), .035]], .7);                  // 腭骨—翼骨
+      bar(skull, [[S(.24, t * .74, .26), .04], [S(.40, t * .70, .10), .055], [S(.50, t * .60, -.01), .04]], .6);                                               // 上颞骨
+      bar(skull, [[S(.50, t * .60, .0), .075], [S(.66, t * .32, .0), .045], [S(.80, 0, .015), .07]], 1);                                                       // 方骨
+      bar(mand, [[S(.80, 0, .0), .07], [S(.86, -b * .16, .16), .10], [S(.84 * wE + .10, -b * .14, .42), .085], [S(wE * .78, -b * .10, eyZ), .07], [S(wF * .72, -b * .10, .84), .055], [S(.10, -b * .12, .955), .035]], 1.15, 44); // 下颌
     }
-    this.upper.add(skull);
-    const mand = this.mandible = new THREE.Group();
-    for (const s of [1, -1]) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(hd.hw * 0.09, hd.bot * 0.3, hd.hl * 0.95), bone);
-      m.position.set(s * hd.hw * 0.6, -hd.bot * 0.3, Z(0.46)); m.rotation.y = -s * 0.28;
-      mand.add(m);
-    }
-    this.lower.add(mand);
+    this.upper.add(skull); this.lower.add(mand);
     skull.visible = mand.visible = false;
+    const Z = z => z * hd.hl - hd.zh;
 
     const glands = this.glands = new THREE.Group();
     if (sp.venom > 0) {
@@ -464,16 +399,17 @@ class Snake {
     const sp = this.sp;
     if (sp.rattle) {
       const g = this.rattle = new THREE.Group();
-      const mat = new THREE.MeshPhysicalMaterial({ color: 0xcdb690, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.4, sheen: 0.4, sheenColor: new THREE.Color(0xfff0d0) });
+      const mat = new THREE.MeshPhysicalMaterial({ color: 0xb89a6c, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.5, sheenColor: new THREE.Color(0xfff0d0) });
       const r0 = this.base[this.N - 1] * 1.08;
       const len = r0 * 1.45;
-      const prof = [[0.5, 0], [1.0, 0.16], [0.9, 0.34], [1.02, 0.52], [0.84, 0.74], [0.45, 1.0]].map(([r, y]) => new THREE.Vector2(r * r0, y * len));
-      const geo = new THREE.LatheGeometry(prof, 22);
+      const prof = [[.52, 0], [.86, .05], [1.03, .13], [1.06, .22], [.98, .31], [.86, .37], [.84, .42], [.92, .49], [.93, .57], [.84, .66], [.70, .72], [.68, .78], [.72, .85], [.62, .94], [.40, 1]].map(([r, y]) => new THREE.Vector2(r * r0, y * len));
+      const geo = new THREE.LatheGeometry(prof, 40);
+      { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(x, z), k = 1 - .16 * Math.exp(-Math.pow(Math.sin(a) < 0 ? (Math.abs(a) - Math.PI / 2) / .2 : (Math.abs(a) - Math.PI / 2) / .2, 2)) + .015 * Math.sin(a * 9 + p.getY(i) * 40); p.setX(i, x * k); p.setZ(i, z * k); } geo.computeVertexNormals(); }
       const nSeg = this.isBaby ? 1 : 8;
       this.rattleSegs = [];
       for (let i = 0; i < nSeg; i++) {
-        const m = new THREE.Mesh(geo, i === nSeg - 1 && !this.isBaby ? mat.clone() : mat);
-        if (i === nSeg - 1 && !this.isBaby) m.material.color.set(0x8a7658);
+        const m = new THREE.Mesh(geo, mat.clone()); m.material.color.multiplyScalar(1.08 - .035 * i - .12 * hash2(i, 3, 8));
+        if (i === nSeg - 1 && !this.isBaby) m.material.color.set(0x7a6040);
         const k = Math.pow(0.965, i);
         m.scale.set(0.62 * k, k, 1.12 * k);
         m.position.y = i * len * 0.6;
@@ -504,8 +440,8 @@ class Snake {
   _buildSkeleton() {
     const BGU = ADDONS.BufferGeometryUtils;
     const g = this.skel = new THREE.Group();
-    const boneMat = new THREE.MeshStandardMaterial({ color: 0xefe7d4, roughness: 0.5 });
-    const c = new THREE.CylinderGeometry(0.2, 0.2, 0.92, 10); c.rotateX(Math.PI / 2);
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.5, emissive: 0x6a5c44, emissiveIntensity: .35 });
+    const c = new THREE.LatheGeometry([[.12, -.46], [.24, -.40], [.17, -.2], [.16, .1], [.22, .34], [.15, .46]].map(p => new THREE.Vector2(...p)), 14); c.rotateX(Math.PI / 2);
     const ns = new THREE.BoxGeometry(0.07, 0.32, 0.55); ns.translate(0, 0.34, 0.05);
     const tp = new THREE.BoxGeometry(0.72, 0.07, 0.28); tp.translate(0, 0.06, -0.1);
     const parts = [c, ns, tp];
@@ -516,7 +452,7 @@ class Snake {
     g.add(this.vertIM);
     const curvePts = [[0.18, 0.1, 0], [0.62, 0.3, 0.08], [0.93, 0.02, 0.16], [0.86, -0.45, 0.22], [0.48, -0.74, 0.26]].map(p => new V3(...p));
     const rgeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts), 16, 0.032, 5);
-    const ribMat = new THREE.MeshStandardMaterial({ color: 0xe6ddc6, roughness: 0.55, side: THREE.DoubleSide });
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0xe2d4b4, roughness: 0.5, side: THREE.DoubleSide, emissive: 0x6a5c44, emissiveIntensity: .3 });
     this.ribIdx = [];
     for (let i = 3; i < this.iVent - 1; i++) this.ribIdx.push(i);
     this.ribIM = new THREE.InstancedMesh(rgeo, ribMat, this.ribIdx.length * 2);
@@ -607,10 +543,12 @@ class Snake {
     const see = v !== 'skin';
     if (v === 'skeleton' && !this.skel) this._buildSkeleton();
     if (v === 'organs' && !this.organs) this._buildOrgans();
-    for (const m of this.skinMats) {
-      m.transparent = see; m.opacity = see ? (v === 'skeleton' ? 0.14 : 0.13) : 1; m.depthWrite = !see; m.needsUpdate = true;
-    }
-    this.mouthMat.transparent = see; this.mouthMat.opacity = see ? 0.25 : 1; this.mouthMat.depthWrite = !see; this.mouthMat.needsUpdate = true;
+    for (const m of [...this.skinMats]) { m.transparent = see; m.opacity = 1; m.depthWrite = !see; m.userData.sk.uXray.value = see ? 1 : 0; m.needsUpdate = true; }
+    for (const o of [this.palate, this.mouthFloor, this.throat]) if (o) o.visible = !see;
+    for (const o of this.sheaths || []) o.visible = v !== 'skeleton';
+    this.upper.traverse(o => { if (o.material === this.eyeMat) o.visible = v !== 'skeleton'; });
+    this.body.castShadow = this.upperMesh.castShadow = this.lowerMesh.castShadow = !see;
+    if (!this.isBaby) App.setDim?.(see);
     for (const o of [this.body, this.upperMesh, this.lowerMesh]) o.renderOrder = see ? 2 : 0;
     if (this.skel) this.skel.visible = v === 'skeleton';
     if (this.skull) { this.skull.visible = this.mandible.visible = v === 'skeleton'; }
@@ -716,8 +654,8 @@ class Snake {
     this._overlays(dt);
     if (this.clampGround && this.world) this._clampGround();
     this._frames();
-    this._mesh();
     this._headUpdate(dt);
+    this._mesh();
     this._tongueUpdate(dt);
     this._extrasUpdate(dt);
     if (this.view === 'skeleton' && this.skel) this._updateSkeleton();
@@ -751,7 +689,6 @@ class Snake {
       let g = 0;
       for (const b of this.bolus) { const d = (t - b.t) / b.w; g += b.amp * Math.exp(-d * d); }
       let w = r * wm + g, h = r * hm + g * 0.92;
-      if (i < 3) { const cap = [0.3, 0.72, 0.93][i]; w *= cap; h *= cap; } // 颈端收拢（藏在头骨后部内）
       this.ww[i] = w; this.hh[i] = h; this.curl[i] = curl;
       this.hb[i] = h * sec.belly;
     }
@@ -1111,32 +1048,40 @@ class Snake {
   }
 
   _mesh() {
-    const { N, M, spine, X, Y, pos, cj, sj, sp } = this;
-    const sec = sp.section;
-    const nUp = 2 / sec.up, nLo = 2 / sec.lo, ridge = sec.ridge;
-    for (let i = 0; i < N; i++) {
-      const w = this.ww[i], ht = this.hh[i], hb = ht * sec.belly, cl = this.curl[i];
-      const P = spine[i], Xi = X[i], Yi = Y[i];
-      let k = i * (M + 1) * 3;
-      for (let j = 0; j <= M; j++, k += 3) {
-        const c = cj[j], s = sj[j];
-        const x = w * sgnPow(c, s >= 0 ? nUp : nLo);
-        let y = s >= 0 ? ht * Math.pow(s, nUp) : -hb * Math.pow(-s, nLo);
-        if (ridge && s > 0) y += ridge * ht * Math.pow(Math.max(0, 1 - Math.abs(c) * 2.2), 2);
-        if (cl) y -= cl * (x / w) * (x / w) * ht * 1.4;
-        pos[k] = P.x + Xi.x * x + Yi.x * y;
-        pos[k + 1] = P.y + Xi.y * x + Yi.y * y;
-        pos[k + 2] = P.z + Xi.z * x + Yi.z * y;
+    const { N, M, F, NR, spine, X, Y, pos, st, cx, cyU, cyL, cyR, sp, lump } = this, W1 = M + 1, SEG = this.SEG;
+    const belly = sp.section.belly, D = this.hd.hl * .62;
+    this.head.updateMatrixWorld(true);
+    const mU = this.upper.matrixWorld.elements, mL = this.lower.matrixWorld.elements, gi = this.group.matrixWorld;
+    const mm = this._mm || (this._mm = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]);
+    mm[2].copy(gi).invert(); const eU = mm[0].multiplyMatrices(mm[2], this.upper.matrixWorld).elements, eL = mm[1].multiplyMatrices(mm[2], this.lower.matrixWorld).elements;
+    const base = this.base, rim = this.rim;
+    for (let r = 0; r < NR; r++) {
+      const q = Math.max(0, r - 1), i = Math.min(N - 2, Math.floor(q / F)), f = q / F - i, i1 = i + 1, i0 = Math.max(0, i - 1), i2 = Math.min(N - 1, i + 2);
+      const p0 = spine[i0], p1 = spine[i], p2 = spine[i1], p3 = spine[i2], f2 = f * f, f3 = f2 * f;
+      const a0 = -.5 * f3 + f2 - .5 * f, a1 = 1.5 * f3 - 2.5 * f2 + 1, a2 = -1.5 * f3 + 2 * f2 + .5 * f, a3 = .5 * f3 - .5 * f2;
+      const Px = p0.x * a0 + p1.x * a1 + p2.x * a2 + p3.x * a3, Py = p0.y * a0 + p1.y * a1 + p2.y * a2 + p3.y * a3, Pz = p0.z * a0 + p1.z * a1 + p2.z * a2 + p3.z * a3;
+      const g = 1 - f, X0 = X[i], X1 = X[i1], Y0 = Y[i], Y1 = Y[i1];
+      const xx = X0.x * g + X1.x * f, xy = X0.y * g + X1.y * f, xz = X0.z * g + X1.z * f, yx = Y0.x * g + Y1.x * f, yy = Y0.y * g + Y1.y * f, yz = Y0.z * g + Y1.z * f;
+      const lu = lump[r], w = (this.ww[i] * g + this.ww[i1] * f) * lu, h = (this.hh[i] * g + this.hh[i1] * f) * lu, cl = this.curl[i] * g + this.curl[i1] * f;
+      const bs = base[i] * g + base[i1] * f, sr = Math.max(.7, (w * .62 + h * .38) / Math.max(1e-6, bs));
+      const dist = q / F * SEG, hw = dist < D ? 1 - smoothstep(0, D, dist) : 0, inner = r === 0, rk = 1 - smoothstep(0, .16, q / (NR - 2));
+      let k = r * W1 * 3, kk = r * W1;
+      for (let j = 0; j <= M; j++, k += 3, kk++) {
+        const lo = j < M / 4 || j > 3 * M / 4, c = cx[j], x = w * c;
+        let y = lo ? cyL[j] * h : (cyU[j] - cyR[j] * rk) * h;
+        if (cl) y -= cl * c * c * h * 1.4;
+        let vx = Px + xx * x + yx * y, vy = Py + xy * x + yy * y, vz = Pz + xz * x + yz * y;
+        if (hw > 0) { // 颈部：由头后轮廓渐变到身体截面
+          const R = rim[j], e = R.up ? eU : eL, sc = inner ? .93 : 1, rx = R.p.x * sc; let ry = R.p.y * sc, rz = R.p.z - dist + (inner ? D * .10 : 0);
+          if (!R.up && this._jawA) { const c1 = Math.cos(-this._jawA), s1 = Math.sin(-this._jawA), yy = ry * c1 - rz * s1; rz = ry * s1 + rz * c1; ry = yy; }
+          vx = lerp(vx, e[0] * rx + e[4] * ry + e[8] * rz + e[12], hw); vy = lerp(vy, e[1] * rx + e[5] * ry + e[9] * rz + e[13], hw); vz = lerp(vz, e[2] * rx + e[6] * ry + e[10] * rz + e[14], hw);
+        }
+        pos[k] = vx; pos[k + 1] = vy; pos[k + 2] = vz; st[kk] = lerp(sr, 1, hw);
       }
     }
-    const geo = this.bodyGeo;
-    geo.attributes.position.needsUpdate = true;
-    geo.computeVertexNormals();
-    const n = geo.attributes.normal.array;
-    for (let i = 0; i < N; i++) { // 接缝处法线平均
-      const a = i * (M + 1) * 3, b = (i * (M + 1) + M) * 3;
-      for (let c = 0; c < 3; c++) { const v = (n[a + c] + n[b + c]) * 0.5; n[a + c] = v; n[b + c] = v; }
-    }
+    const at = this.bodyGeo.attributes;
+    gridNormals(pos, at.normal.array, W1, NR, true);
+    at.position.needsUpdate = at.normal.needsUpdate = at.aSt.needsUpdate = true;
   }
 
   _headUpdate(dt) {
@@ -1162,22 +1107,24 @@ class Snake {
     this.head.scale.set(1 + st * 0.4, 1 + st * 0.12, 1 + st * 0.05);
     const walk = this.jawWalk * Math.sin(this.time * 5.5);
     this.lower.rotation.set(this.gape * 0.95 + Math.abs(walk) * 0.08, walk * 0.12, walk * 0.06);
+    this._bendJaw(this.lower.rotation.x);
     this.lower.scale.x = 1 + st * 0.35;
     this.upper.rotation.x = -this.gape * 0.25;
     if (this.fangPivots) for (const p of this.fangPivots) p.rotation.x = this.fangHinged ? lerp(1.45, -0.12, this.fangErect) : 0;
     if (this.glottisMesh) { this.glottisMesh.scale.set(1, 1 + this.glottis * 1.6, 1); this.glottisMesh.position.z = (0.62 + this.glottis * 0.2) * hd.hl - hd.zh; }
     // 瞳孔
-    const slit = this.sp.eye.pupil === 'slit';
     const pd = this.pupil;
-    for (const p of this.pupils) p.scale.set(slit ? lerp(0.1, 0.52, pd) : lerp(0.3, 0.62, pd), slit ? lerp(0.62, 0.72, pd) : lerp(0.3, 0.62, pd), 0.16);
-    this.cloudMat.opacity = this.eyeCloud * 0.85;
+    this.eyeMat.userData.u.uPup.value = pd; this.eyeMat.userData.u.uCloud.value = this.eyeCloud;
+    if (this.cheeks) this._updateCheeks();
+    if (this.teeth) { const on = this.gape > .04 || this.headStretch > .05 || this.view !== 'skin'; for (const t of this.teeth) t.visible = on; }
+    this.mouthMat.userData.gape.value = Math.max(this.gape, this.headStretch);
     const d = this.dull;
     for (const m of this.skinMats) {
       m.color.setRGB(lerp(1, 1.1, d), lerp(1, 1.12, d), lerp(1, 1.18, d));
       m.clearcoat = lerp(this.sp.scales.clearcoat, 0.05, d);
       m.iridescence = clamp(lerp(this.sp.scales.irid, 0, d) + this.iridBoost, 0, 1);
     }
-    this.skinMat.roughness = lerp(1, 1.6, d);
+    for (const m of this.skinMats) m.roughness = lerp(1, 1.6, d);
     if (this.vomeroMat) { this.vomero = damp(this.vomero, 0, 1.2, dt); this.vomeroMat.emissiveIntensity = this.vomero * 3; }
   }
 
@@ -1233,18 +1180,15 @@ class Snake {
     for (let i = 0; i < p.length; i++) p[i] = this.pos[i] + n[i] * off;
     geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(n.slice(), 3));
-    geo.setAttribute('uv', this.bodyGeo.attributes.uv.clone());
+    for (const k of ['uv', 'aRing', 'aSt']) geo.setAttribute(k, this.bodyGeo.attributes[k].clone());
     geo.setIndex(this.bodyGeo.index.clone());
-    const mat = new THREE.MeshPhysicalMaterial({
-      map: getShedTex(this.sp), normalMap: this.skin.normal, transparent: true, opacity: 0.6, roughness: 0.55,
-      side: THREE.DoubleSide, depthWrite: false, clearcoat: 0.35, clearcoatRoughness: 0.4,
-    });
+    const ghost = { transparent: true, opacity: 0.44, side: THREE.DoubleSide, depthWrite: false, clearcoat: 0.5, clearcoatRoughness: 0.35, iridescence: 0.25 };
+    const mat = bodyMaterial(this.sp, this.skin, this.scale, ghost);
     const body = new THREE.Mesh(geo, mat); body.renderOrder = 3;
     g.add(body);
-    const hmat = new THREE.MeshPhysicalMaterial({ color: 0xf0ebdc, normalMap: this.skin.upper.normal, transparent: true, opacity: 0.6, roughness: 0.55, side: THREE.DoubleSide, depthWrite: false });
     this.group.updateMatrixWorld(true);
     for (const m of [this.upperMesh, this.lowerMesh]) {
-      const hm = new THREE.Mesh(m.geometry, hmat);
+      const hm = new THREE.Mesh(m.geometry, headMaterial(this.sp, m === this.upperMesh ? this.skin.upper : this.skin.lower, this.hd.hl, ghost));
       hm.applyMatrix4(m.matrixWorld);
       hm.scale.multiplyScalar(1.04);
       hm.renderOrder = 3;
@@ -1355,7 +1299,7 @@ class SpineTube {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     geo.setIndex(idx);
     this.geo = geo;
-    const mat = new THREE.MeshStandardMaterial({ color: def.col, roughness: 0.4, emissive: def.col, emissiveIntensity: 0.25, transparent: !!def.op, opacity: def.op || 1, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ color: def.col, roughness: 0.32, emissive: def.col, emissiveIntensity: 0.4, transparent: !!def.op, opacity: def.op || 1, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mid = new V3();
@@ -1391,3 +1335,19 @@ class SpineTube {
   }
 }
 Snake.prototype.flatW = function (i) { return 1; };
+
+// 规则网格的顶点法线（中心差分，比逐三角面累加快得多）；wrap = 环向首尾相接
+function gridNormals(P, Nm, W1, R, wrap) {
+  const M = W1 - 1;
+  for (let i = 0; i < R; i++) {
+    const iu = (i > 0 ? i - 1 : 0) * W1, id = (i < R - 1 ? i + 1 : i) * W1, i0 = i * W1;
+    for (let j = 0; j <= M; j++) {
+      const jl = j > 0 ? j - 1 : wrap ? M - 1 : 0, jr = j < M ? j + 1 : wrap ? 1 : M;
+      const a = (i0 + jl) * 3, b = (i0 + jr) * 3, c = (iu + j) * 3, d = (id + j) * 3;
+      const ax = P[b] - P[a], ay = P[b + 1] - P[a + 1], az = P[b + 2] - P[a + 2], bx = P[d] - P[c], by = P[d + 1] - P[c + 1], bz = P[d + 2] - P[c + 2];
+      let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; const l = Math.hypot(x, y, z), k = (i0 + j) * 3;
+      if (l > 1e-14) { x /= l; y /= l; z /= l; } else if (i > 0) { x = Nm[k - W1 * 3]; y = Nm[k - W1 * 3 + 1]; z = Nm[k - W1 * 3 + 2]; }
+      Nm[k] = x; Nm[k + 1] = y; Nm[k + 2] = z;
+    }
+  }
+}

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐍</text></svg>" />
 <title>蛇类三维图鉴 · Snakes 3D</title>
 <style>
   :root{
@@ -25,7 +26,7 @@
   button:disabled{opacity:.3;cursor:not-allowed}
 
   /* ---------- 左侧面板 ---------- */
-  #panel{top:12px;left:12px;bottom:12px;width:300px;overflow-y:auto;padding:14px 14px 10px;transition:transform .35s}
+  #panel{top:12px;left:12px;bottom:12px;width:300px;overflow-y:auto;padding:14px 14px 10px;transition:transform .35s,opacity .3s;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
   #panel::-webkit-scrollbar{width:6px} #panel::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
   #panel header{position:relative;margin-bottom:6px}
   #panel h1{margin:0;font-size:17px;letter-spacing:.5px}
@@ -38,13 +39,16 @@
   .card .nm{font-size:13.5px;font-weight:600}
   .card .lt{font-size:9.5px;color:var(--muted);font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .card.on .lt{color:#0c3a26}
-  .card .vn{position:absolute;right:7px;top:14px;display:flex;gap:2px}
+  .card .vn{position:absolute;right:7px;top:7px;display:flex;gap:3px;padding:3px 5px;border-radius:7px;background:rgba(0,0,0,.45)}
   .card .vn .v{width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 5px var(--warn)}
   .card .vn .nv{font-style:normal;font-size:9px;color:var(--acc)}
-  .card.on .vn .nv{color:#0c3a26}
-  .sw{display:block;width:100%;height:9px;border-radius:5px;margin-bottom:4px;
-    background:repeating-linear-gradient(115deg,var(--a) 0 9px,var(--b) 9px 15px,var(--c) 15px 17px,var(--a) 17px 24px)}
-  .sw.big{width:54px;height:54px;border-radius:12px;flex:none;margin:0}
+  
+  .card .th{display:block;width:calc(100% + 18px);height:62px;margin:-8px -9px 5px;object-fit:cover;background:#15181a;border-bottom:1px solid var(--line);transition:transform .4s}
+  .card:hover .th{transform:scale(1.05)}
+  img.big{width:112px;height:63px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none}
+  .seg{display:flex;flex:1;gap:4px} .seg button{flex:1;padding:5px 0}
+  body.clean .glass,body.clean #stages,body.clean #caption{opacity:0;pointer-events:none}
+  .glass{transition:opacity .3s}
   .btns{display:flex;flex-wrap:wrap;gap:6px}
   .btns button{flex:1 1 auto}
   #acts button{display:flex;align-items:center;gap:6px;justify-content:flex-start;flex:1 1 calc(50% - 6px)}
@@ -152,7 +156,7 @@
 
 <aside id="panel" class="glass">
   <header>
-    <h1>🐍 蛇类三维图鉴</h1>
+    <h1>蛇类三维图鉴</h1>
     <div class="sub">8 种常见蛇 · 形态 · 运动 · 行为 · 生活史</div>
     <button id="collapse" title="收起/展开面板">⟨</button>
   </header>
@@ -164,12 +168,15 @@
   </section>
   <section><h3>运动方式 Locomotion</h3><div id="gaits" class="btns"></div></section>
   <section><h3>观察 View</h3><div id="views" class="btns"></div></section>
+  <section><h3>镜头 Camera</h3><div id="shots" class="btns"></div></section>
   <section>
     <h3>环境 Settings</h3>
-    <div class="btns"><button id="nightBtn">☀️ 白天</button><button id="soundBtn">🔊 声音</button></div>
+    <div class="btns"><button id="studioBtn">影棚</button><button id="nightBtn">☀️ 白天</button><button id="soundBtn">🔊 声音</button></div>
+    <div class="row"><span>画质</span><div id="quality" class="seg"></div></div>
+    <div class="btns" style="margin-top:8px"><button id="photoBtn">📷 高清截图</button><button id="glbBtn">导出 GLB 模型</button></div>
     <div class="row"><span>时间流速</span><input id="speed" type="range" min="0.1" max="2" step="0.05" value="1" /><span class="val" id="speedV">1.00×</span></div>
   </section>
-  <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移<br />镜头会自动跟随蛇；防御演示中，<b>镜头就是它眼中的威胁者</b>。</div>
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移<br />按键：1–7 切换镜头 · H 隐藏界面 · P 截图<br />镜头会自动跟随蛇；防御演示中，<b>镜头就是它眼中的威胁者</b>。</div>
 </aside>
 
 <div id="hud" class="glass">
@@ -200,34 +207,23 @@
 <div id="fade"></div>
 <div id="loader"><div class="logo">🐍</div><div class="spin"></div><div id="loadMsg">正在加载 Three.js 引擎…</div></div>
 
-<script type="importmap">
-{ "imports": {
-  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-}}
-</script>
-<script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-
-window.THREE = THREE;
-window.ADDONS = { OrbitControls, RoomEnvironment, CSS2DRenderer, CSS2DObject, BufferGeometryUtils };
-// 逻辑代码以普通脚本按顺序加载（本地双击打开 file:// 也能运行）
-const files = ['util', 'species', 'skin', 'snake', 'prey', 'world', 'behavior', 'audio', 'ui', 'main'];
-const msg = document.getElementById('loadMsg');
-try {
-  for (const f of files) {
-    await new Promise((res, rej) => {
+<script src="vendor/three.bundle.js"></script>
+<script>
+// 普通脚本按顺序加载：双击打开（file://）也能离线运行
+(async () => {
+  const files = ['util', 'species', 'skinshader', 'head', 'skin', 'snake', 'prey', 'nature', 'world', 'render', 'export', 'behavior', 'audio', 'ui', 'main'];
+  const msg = document.getElementById('loadMsg'), bust = location.protocol === 'file:' ? '' : `?v=${Date.now()}`;
+  try {
+    const load = (f, tries = 3) => new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = `js/${f}.js` + (location.protocol === 'file:' ? '' : `?v=${Date.now()}`); s.onload = res; s.onerror = () => rej(new Error(`无法加载 js/${f}.js`));
+      s.src = `js/${f}.js${bust}`; s.onload = res;
+      s.onerror = () => { s.remove(); if (tries > 1) setTimeout(() => load(f, tries - 1).then(res, rej), 250); else rej(new Error(`无法加载 js/${f}.js，请刷新重试`)); };
       document.body.appendChild(s);
     });
-  }
-  await window.startApp();
-} catch (e) { msg.textContent = '加载失败：' + e.message; console.error(e); }
+    for (const f of files) await load(f);
+    await window.startApp();
+  } catch (e) { msg.textContent = '加载失败：' + e.message; console.error(e); }
+})();
 </script>
 </body>
 </html>

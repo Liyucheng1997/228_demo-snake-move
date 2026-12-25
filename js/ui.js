@@ -22,16 +22,19 @@ const UI = {
   _cap: 0, _stages: null, _stageI: -1,
 
   init() {
+    if (innerWidth < 760) { document.body.classList.add('collapsed'); $('info').classList.add('min'); }
     const grid = $('species');
     for (const sp of SPECIES) {
       const b = document.createElement('button');
       b.className = 'card'; b.dataset.id = sp.id;
       const sw = sp.swatch;
-      b.innerHTML = `<span class="sw" style="--a:${sw[0]};--b:${sw[1]};--c:${sw[2]}"></span>
+      b.style.setProperty('--a', sw[0]);
+      b.innerHTML = `<img class="th" src="assets/thumbs/${sp.id}.jpg" alt="" draggable="false" />
         <span class="nm">${sp.name}</span><span class="lt">${sp.latin}</span>
         <span class="vn" title="${sp.venomText}">${sp.venom ? '<i class="v"></i>'.repeat(sp.venom) : '<i class="nv">无毒</i>'}</span>`;
       b.onclick = () => App.selectSpecies(sp.id);
       grid.appendChild(b);
+      const im = b.querySelector('img'); let n = 0; im.onerror = () => { if (n++ < 4) setTimeout(() => { im.src = `assets/thumbs/${sp.id}.jpg?r=${n}`; }, 200 * n); };
     }
     const acts = $('acts');
     for (const a of ACT_DEFS) {
@@ -54,6 +57,17 @@ const UI = {
     const th = document.createElement('button'); th.id = 'thermalBtn'; th.textContent = '🔥 红外';
     th.onclick = () => App.setThermal(!App.thermal); views.appendChild(th);
 
+    for (const [k, n] of [['full', '全身'], ['head', '头部'], ['front', '正面'], ['eye', '眼睛'], ['top', '头顶'], ['scales', '鳞片'], ['tail', '尾部']]) {
+      const b = document.createElement('button'); b.dataset.shot = k; b.textContent = n; b.onclick = () => App.shot(k); $('shots').appendChild(b);
+    }
+    for (const k of ['high', 'mid', 'low']) { const b = document.createElement('button'); b.dataset.q = k; b.textContent = QUALITY[k].name; b.onclick = () => { App.pipe.setQuality(k); this.syncSettings(); }; $('quality').appendChild(b); }
+    $('studioBtn').onclick = () => App.setStudio(!App.studio);
+    $('photoBtn').onclick = () => Exporter.photo();
+    $('glbBtn').onclick = async e => {
+      const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = '正在烘焙贴图…'; await new Promise(r => setTimeout(r, 60));
+      try { Exporter.download(await Exporter.glb(), `${App.sp.en.replace(/ /g, '_')}.glb`); } catch (err) { console.error(err); this.caption('导出失败：' + err.message); }
+      b.disabled = false; b.textContent = t;
+    };
     $('auto').onchange = e => { Sound.init(); App.startActivity(e.target.checked ? 'auto' : null); };
     $('nightBtn').onclick = () => App.setNight(!App.world.night);
     $('soundBtn').onclick = () => { Sound.init(); Sound.setOn(!Sound.on); this.syncSettings(); };
@@ -61,7 +75,7 @@ const UI = {
     sp.oninput = () => { App.userSpeed = +sp.value; $('speedV').textContent = (+sp.value).toFixed(2) + '×'; };
     $('collapse').onclick = () => document.body.classList.toggle('collapsed');
     $('infoMin').onclick = () => $('info').classList.toggle('min');
-    for (const t of document.querySelectorAll('#info .tabs button')) t.onclick = () => this.tab(t.dataset.tab);
+    for (const t of document.querySelectorAll('#info .tabs button')) t.onclick = () => this.tab(t.dataset.tab, true);
     document.addEventListener('pointerdown', () => Sound.init(), { once: true });
   },
 
@@ -76,7 +90,7 @@ const UI = {
     $('thermalBtn').disabled = sp.habitat === 'ocean';
     $('hName').textContent = sp.name; $('hLatin').textContent = sp.latin; $('hFam').textContent = `${sp.family} · ${sp.venomText}`;
     const facts = sp.facts.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
-    $('infoProfile').innerHTML = `<div class="ph"><span class="sw big" style="--a:${sp.swatch[0]};--b:${sp.swatch[1]};--c:${sp.swatch[2]}"></span>
+    $('infoProfile').innerHTML = `<div class="ph"><img class="big" src="assets/thumbs/${sp.id}.jpg" alt="${sp.name}" />
       <div><h2>${sp.name} <small>${sp.en}</small></h2><div class="lat">${sp.latin} · ${sp.family}</div></div></div>
       <p>${sp.intro}</p><table>${facts}</table>`;
   },
@@ -86,6 +100,9 @@ const UI = {
     $('nightBtn').classList.toggle('on', App.world.night);
     $('soundBtn').textContent = Sound.on ? '🔊 声音' : '🔇 静音';
     $('thermalBtn').classList.toggle('on', App.thermal);
+    $('studioBtn').classList.toggle('on', !!App.studio); $('nightBtn').disabled = !!App.studio;
+    for (const b of document.querySelectorAll('#quality button')) b.classList.toggle('on', b.dataset.q === App.pipe.level);
+    for (const b of document.querySelectorAll('#shots button')) b.classList.toggle('on', b.dataset.shot === (App.shotName || 'full'));
     for (const b of document.querySelectorAll('#views button[data-view]')) b.classList.toggle('on', b.dataset.view === App.view);
     for (const b of document.querySelectorAll('#gaits button')) b.classList.toggle('on', b.dataset.gait === App.gait);
   },
@@ -95,10 +112,10 @@ const UI = {
     $('auto').checked = name === 'auto';
   },
 
-  tab(t) {
+  tab(t, open = innerWidth >= 760) {
     for (const b of document.querySelectorAll('#info .tabs button')) b.classList.toggle('on', b.dataset.tab === t);
     $('infoNow').hidden = t !== 'now'; $('infoProfile').hidden = t !== 'profile';
-    $('info').classList.remove('min');
+    if (open) $('info').classList.remove('min');
   },
 
   info(tag, title, text) {
